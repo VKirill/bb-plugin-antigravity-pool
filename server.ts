@@ -37,16 +37,10 @@ export const agyPoolProvider = {
     supportsManualCompaction: false,
     supportsThreadArchive: false,
     supportsThreadRename: false,
-    permissionModes: ["accept-edits", "auto", "full"],
-    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+    permissionModes: ["accept-edits", "full"],
+    reasoningLevels: ["medium"],
   },
-  reasoningLevels: [
-    { id: "low", label: "Low" },
-    { id: "medium", label: "Medium" },
-    { id: "high", label: "High" },
-    { id: "xhigh", label: "Extra High" },
-    { id: "max", label: "Max" },
-  ],
+  reasoningLevels: [{ id: "medium", label: "Medium" }],
   composerActions: [],
   strings: {
     signInHint:

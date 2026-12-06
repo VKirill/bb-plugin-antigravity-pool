@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-antigravity-pool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Google Antigravity (agy) ACP provider for BB with multi-account round-robin pooling, isolated per-account auth, live quota tracking, and automatic mid-turn failover.",
   "keywords": [
     "bb",
