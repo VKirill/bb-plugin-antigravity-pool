@@ -24,6 +24,7 @@ import {
   parseAgyUsageOutput,
 } from "../lib/account-pool.ts";
 import { ACP_SHIM_SOURCE, ensureMaterializedShim } from "../lib/shim-source.ts";
+import { AGY_POOL_MODELS, resolveAgyVariantModelId } from "../lib/model-catalog.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -31,6 +32,22 @@ const repoRoot = path.resolve(__dirname, "..");
 function makeTempDir(prefix) {
   return mkdtempSync(path.join(os.tmpdir(), prefix));
 }
+
+test("AGY_POOL_MODELS exposes only curated Gemini models with native reasoning levels", () => {
+  assert.deepEqual(
+    AGY_POOL_MODELS.map((m) => m.id),
+    ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen"],
+  );
+  assert.equal(
+    AGY_POOL_MODELS.some((m) => /claude/i.test(m.id) || /claude/i.test(m.displayName)),
+    false,
+  );
+  assert.equal(resolveAgyVariantModelId("gemini-4-neon", "xhigh"), "gemini-4-neon-xhigh");
+  assert.equal(resolveAgyVariantModelId("gemini-4-neon"), "gemini-4-neon-high");
+  assert.equal(resolveAgyVariantModelId("gemini-4-carbon", "xhigh"), "gemini-4-carbon-high");
+  assert.equal(resolveAgyVariantModelId("gemini-4-hydrogen", "low"), "gemini-4-hydrogen-low");
+  assert.equal(resolveAgyVariantModelId("gemini-4-neon-low", "high"), "gemini-4-neon-high");
+});
 
 test("parseAgyUsageOutput parses TSV quota rows and ignores 1970 epoch reset", () => {
   const sample = [

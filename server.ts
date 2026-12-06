@@ -5,6 +5,7 @@ import {
   type HostEntry,
   type HostStatus,
 } from "./contract.js";
+import { AGY_POOL_MODELS } from "./lib/model-catalog.js";
 
 export { rpcContract } from "./contract.js";
 
@@ -38,9 +39,14 @@ export const agyPoolProvider = {
     supportsThreadArchive: false,
     supportsThreadRename: false,
     permissionModes: ["accept-edits", "full"],
-    reasoningLevels: ["medium"],
+    reasoningLevels: ["low", "medium", "high", "xhigh"],
   },
-  reasoningLevels: [{ id: "medium", label: "Medium" }],
+  reasoningLevels: [
+    { id: "low", label: "Low" },
+    { id: "medium", label: "Medium" },
+    { id: "high", label: "High" },
+    { id: "xhigh", label: "Extra High" },
+  ],
   composerActions: [],
   strings: {
     signInHint:
@@ -51,48 +57,14 @@ export const agyPoolProvider = {
   },
   models: {
     scope: "host",
-    fallback: [
-      {
-        id: "gemini-4-neon-high",
-        displayName: "Gemini 4 Neon (High)",
-        description: "Google Antigravity — Gemini 4 Neon High.",
-        isDefault: true,
-        supportedReasoningEfforts: [{ reasoningEffort: "high", label: "High", description: "High reasoning effort" }],
-        defaultReasoningEffort: "high",
-      },
-      {
-        id: "gemini-4-carbon-high",
-        displayName: "Gemini 4 Carbon (High)",
-        description: "Google Antigravity — Gemini 4 Carbon High.",
-        isDefault: false,
-        supportedReasoningEfforts: [{ reasoningEffort: "high", label: "High", description: "High reasoning effort" }],
-        defaultReasoningEffort: "high",
-      },
-      {
-        id: "gemini-4-hydrogen-high",
-        displayName: "Gemini 4 Hydrogen (High)",
-        description: "Google Antigravity — Gemini 4 Hydrogen High.",
-        isDefault: false,
-        supportedReasoningEfforts: [{ reasoningEffort: "high", label: "High", description: "High reasoning effort" }],
-        defaultReasoningEffort: "high",
-      },
-      {
-        id: "claude-opus-5-5-high",
-        displayName: "Claude Opus 5.5 (High)",
-        description: "Anthropic Claude Opus 5.5 via Antigravity.",
-        isDefault: false,
-        supportedReasoningEfforts: [{ reasoningEffort: "high", label: "High", description: "High reasoning effort" }],
-        defaultReasoningEffort: "high",
-      },
-      {
-        id: "claude-sonnet-5-5-high",
-        displayName: "Claude Sonnet 5.5 (High)",
-        description: "Anthropic Claude Sonnet 5.5 via Antigravity.",
-        isDefault: false,
-        supportedReasoningEfforts: [{ reasoningEffort: "high", label: "High", description: "High reasoning effort" }],
-        defaultReasoningEffort: "high",
-      },
-    ],
+    fallback: AGY_POOL_MODELS.map((m) => ({
+      id: m.id,
+      displayName: m.displayName,
+      description: m.description,
+      isDefault: m.isDefault,
+      supportedReasoningEfforts: [...m.supportedReasoningEfforts],
+      defaultReasoningEffort: m.defaultReasoningEffort,
+    })),
   },
 } satisfies PluginProviderDeclaration;
 

@@ -13,6 +13,7 @@ import {
   type PoolRequestContext,
 } from "./lib/account-pool.js";
 import { localizeAgyLaunchSpec } from "./lib/host-launch-spec.js";
+import { AGY_POOL_MODELS, resolveAgyVariantModelId } from "./lib/model-catalog.js";
 
 const VK_REQUIRED_SESSION_POLICY_CAPABILITY = "experimental_vkRequiredSessionPolicy";
 
@@ -43,6 +44,7 @@ interface JsonRpcRequestMessage {
 }
 
 const SESSION_METHODS = new Set(["thread/start", "thread/resume", "thread/fork"]);
+const MODEL_OPTION_METHODS = new Set(["thread/start", "thread/resume", "thread/fork", "turn/start"]);
 
 function deniedBbSkills(providerOptions: Record<string, unknown> | undefined): Set<string> {
   const policy = providerOptions?.["vkSessionPolicy"];
@@ -193,6 +195,25 @@ export function createAgyPoolProviderBridge(deps: {
 
     const providerOptions = rewrite(params.providerOptions);
     const optionsProviderOptions = rewrite(params.options?.providerOptions);
+
+    let resolvedModel: string | undefined;
+    if (
+      request.method !== undefined &&
+      MODEL_OPTION_METHODS.has(request.method) &&
+      typeof params.options?.model === "string"
+    ) {
+      const nextModel = resolveAgyVariantModelId(
+        params.options.model,
+        typeof params.options.reasoningLevel === "string"
+          ? params.options.reasoningLevel
+          : undefined,
+      );
+      if (nextModel && nextModel !== params.options.model) {
+        resolvedModel = nextModel;
+        changed = true;
+      }
+    }
+
     if (!changed) return { request, line };
 
     const next: JsonRpcRequestMessage = {
@@ -204,6 +225,7 @@ export function createAgyPoolProviderBridge(deps: {
           ? {
               options: {
                 ...params.options,
+                ...(resolvedModel ? { model: resolvedModel } : {}),
                 ...(params.options.providerOptions
                   ? { providerOptions: optionsProviderOptions }
                   : {}),
@@ -224,6 +246,19 @@ export function createAgyPoolProviderBridge(deps: {
         parsed = JSON.parse(trimmed) as JsonRpcRequestMessage;
       } catch {
         inner.handleLine(line);
+        return;
+      }
+      if (parsed.method === "model/list" && parsed.id !== undefined) {
+        process.stdout.write(
+          `${JSON.stringify({
+            jsonrpc: "2.0",
+            id: parsed.id,
+            result: {
+              models: AGY_POOL_MODELS,
+              selectedOnlyModels: [],
+            },
+          })}\n`,
+        );
         return;
       }
       const { request, line: localLine } = localizeRequest(parsed, trimmed);
