@@ -1,0 +1,50 @@
+{
+  "name": "bb-plugin-antigravity-pool",
+  "version": "0.1.0",
+  "description": "Google Antigravity (agy) ACP provider for BB with multi-account round-robin pooling, isolated per-account auth, live quota tracking, and automatic mid-turn failover.",
+  "keywords": [
+    "bb",
+    "bb-plugin",
+    "provider",
+    "antigravity",
+    "agy",
+    "acp",
+    "account-pool"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "bb": ">=0.46",
+    "bbPluginSdk": ">=0.6.49"
+  },
+  "bb": {
+    "name": "Antigravity Pool",
+    "description": "Провайдер Google Antigravity (agy) с пулером нескольких аккаунтов Ultra: round-robin ротация чатов, изолированная авторизация, живые квоты (5ч/неделя) и автопереключение при лимите.",
+    "branding": {
+      "icon": "./icons/antigravity-pool.svg"
+    },
+    "server": "./server.ts",
+    "host": "./host.ts",
+    "app": "./app.tsx"
+  },
+  "scripts": {
+    "build": "bb plugin build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@get-bb/plugin-sdk": "0.6.49",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VKirill/bb-plugin-antigravity-pool.git"
+  },
+  "author": "Kirill Vechkasov"
+}

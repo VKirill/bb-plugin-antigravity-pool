@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <defs>
+    <linearGradient id="agy-pool-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4285F4"/>
+      <stop offset="50%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 2.2L4.2 19.6C3.9 20.3 4.5 21 5.2 20.8L12 18.2L18.8 20.8C19.5 21 20.1 20.3 19.8 19.6L12 2.2Z" fill="url(#agy-pool-grad)"/>
+  <circle cx="18.5" cy="6" r="2.8" fill="#10B981" stroke="#ffffff" stroke-width="1.2"/>
+</svg>
