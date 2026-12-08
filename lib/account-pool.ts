@@ -7,8 +7,11 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
+  linkSync,
+  rmdirSync,
+  statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -72,14 +75,6 @@ const DEFAULT_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 
 export const QUOTA_ERROR_PATTERN =
   /resource_exhausted|quota exceeded|usage quota|rate limit|rate limited|too many requests|limit reached|five hour limit|weekly limit|\b429\b/i;
-
-export const WINDOWS_ISOLATION_MESSAGE =
-  "Isolated accounts are not supported on Windows yet: Windows does not let normal users create the links a separate sign-in slot needs. The system agy account works.";
-
-/** Isolated sign-in slots rely on symlinks and HOME/XDG overrides, available on macOS and Linux only. */
-export function supportsIsolatedAccounts(platform: NodeJS.Platform = process.platform): boolean {
-  return platform !== "win32";
-}
 
 export function defaultPoolDir(homeDir: string = os.homedir()): string {
   const override = process.env.BB_AGY_POOL_DIR?.trim();
@@ -176,6 +171,9 @@ export function parseAgyUsageOutput(text: string): AgyQuotaBucket[] {
 export function findAgyCommand(homeDir: string = os.homedir()): string | null {
   const dirs = [
     path.join(homeDir, ".local", "bin"),
+    // Windows: the official installer puts agy.exe into %LOCALAPPDATA%\agy\bin
+    ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, "agy", "bin")] : []),
+    path.join(homeDir, "AppData", "Local", "agy", "bin"),
     "/opt/homebrew/bin",
     "/usr/local/bin",
     ...(process.env.PATH ?? "").split(path.delimiter).filter(Boolean),
@@ -202,45 +200,189 @@ export function findAgyWrapperCommand(homeDir: string = os.homedir()): string | 
   return null;
 }
 
-function safeSymlink(target: string, linkPath: string): void {
+/** File agy writes its sign-in to when it keeps tokens in a file (Linux, and Windows with file storage forced). */
+export const AGY_TOKEN_FILE = "antigravity-oauth-token";
+
+/** Makes agy keep the sign-in in a file under HOME instead of the OS keyring (Windows Credential Manager is per user, not per HOME). */
+export const AGY_FORCE_FILE_TOKEN_ENV = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
+
+function pathExists(linkPath: string): boolean {
   try {
-    if (existsSync(linkPath)) return;
-    try {
-      lstatSync(linkPath);
+    lstatSync(linkPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Links `linkPath` to `target`. Windows does not let normal users create
+ * symlinks, so there directories become junctions and files become hard links.
+ */
+function safeLink(target: string, linkPath: string, platform: NodeJS.Platform = process.platform): void {
+  try {
+    if (pathExists(linkPath)) return;
+    if (platform !== "win32") {
+      symlinkSync(target, linkPath);
       return;
-    } catch {}
-    symlinkSync(target, linkPath);
+    }
+    if (statSync(target).isDirectory()) symlinkSync(target, linkPath, "junction");
+    else linkSync(target, linkPath);
+  } catch {}
+}
+
+function linkAllExcept(
+  realDir: string,
+  slotDir: string,
+  skip: (entry: string) => boolean,
+  platform: NodeJS.Platform,
+): void {
+  try {
+    for (const entry of readdirSync(realDir)) {
+      if (skip(entry)) continue;
+      safeLink(path.join(realDir, entry), path.join(slotDir, entry), platform);
+    }
   } catch {}
 }
 
 /**
+ * Turns a link left by an older layout into a real directory so it can hold
+ * per-account files. Only the link itself is removed, never its target.
+ */
+function ensureRealDir(dir: string): void {
+  try {
+    if (lstatSync(dir).isSymbolicLink()) unlinkLink(dir);
+  } catch {}
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+}
+
+function unlinkLink(linkPath: string): void {
+  try {
+    unlinkSync(linkPath);
+  } catch {
+    rmdirSync(linkPath);
+  }
+}
+
+/**
+ * Shared `.gemini` for a slot that keeps its sign-in in a file: every entry
+ * links to the real `~/.gemini` (skills, MCP, plugins, conversations, history)
+ * except `antigravity-cli/antigravity-oauth-token`, which stays per account.
+ */
+function ensureSlotGemini(realHome: string, slotHome: string, platform: NodeJS.Platform): void {
+  const realGemini = path.join(realHome, ".gemini");
+  const realCli = path.join(realGemini, "antigravity-cli");
+  // Create the shared folders first, so agy never makes slot-only copies of them.
+  mkdirSync(path.join(realCli, "conversations"), { recursive: true });
+  const slotGemini = path.join(slotHome, ".gemini");
+  const slotCli = path.join(slotGemini, "antigravity-cli");
+  ensureRealDir(slotGemini);
+  linkAllExcept(realGemini, slotGemini, (entry) => entry === "antigravity-cli", platform);
+  ensureRealDir(slotCli);
+  linkAllExcept(realCli, slotCli, (entry) => entry === AGY_TOKEN_FILE, platform);
+}
+
+/**
+ * Environment that points agy at an isolated slot. macOS needs only HOME
+ * (the slot has its own keychain). Elsewhere agy keeps the sign-in in a file
+ * under HOME, and on Windows it resolves the home folder from USERPROFILE and
+ * the app folders from APPDATA / LOCALAPPDATA.
+ */
+export function slotEnvOverrides(
+  slotHome: string,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  if (platform === "darwin") return {};
+  const env: Record<string, string> = { [AGY_FORCE_FILE_TOKEN_ENV]: "1" };
+  if (platform === "win32") {
+    env.USERPROFILE = slotHome;
+    env.APPDATA = path.join(slotHome, "AppData", "Roaming");
+    env.LOCALAPPDATA = path.join(slotHome, "AppData", "Local");
+  } else {
+    env.XDG_CONFIG_HOME = path.join(slotHome, ".config");
+    env.XDG_DATA_HOME = path.join(slotHome, ".local", "share");
+  }
+  return env;
+}
+
+/** Variables slotEnvOverrides() may set; their host values travel to the failover shim in BB_AGY_REAL_ENV. */
+export const SLOT_ENV_KEYS = [
+  AGY_FORCE_FILE_TOKEN_ENV,
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+] as const;
+
+/**
+ * Safely deletes an account slot: links and junctions are removed without
+ * following them, so nothing in the real home is touched.
+ */
+export function removeSlotDir(dir: string): void {
+  let st;
+  try {
+    st = lstatSync(dir);
+  } catch {
+    return;
+  }
+  if (st.isSymbolicLink()) {
+    unlinkLink(dir);
+    return;
+  }
+  if (!st.isDirectory()) {
+    unlinkSync(dir);
+    return;
+  }
+  for (const entry of readdirSync(dir)) removeSlotDir(path.join(dir, entry));
+  rmdirSync(dir);
+}
+
+/**
  * Prepares an isolated shadow HOME for a pooled Antigravity account slot.
- * All real user tools, dotfiles, .gemini (skills/MCPs/plugins/conversations),
- * .ssh, .gitconfig, .bb-machines, and workspace are symlinked from realHome,
- * while ONLY the credential store (macOS Keychain + Application Support/antigravity,
- * or Linux XDG antigravity dirs) is isolated per account slot.
+ * Every entry of the real home is linked into the slot, so tools, dotfiles,
+ * skills, MCP servers, plugins and conversations stay shared. Only the place
+ * where agy keeps the sign-in is per slot:
+ * - macOS: its own keychain plus `Library/Application Support/antigravity`;
+ * - Linux: `.gemini/antigravity-cli/antigravity-oauth-token`, `~/.config/antigravity`, `~/.local/share/antigravity`;
+ * - Windows: `.gemini/antigravity-cli/antigravity-oauth-token` plus `antigravity` in AppData\Roaming and AppData\Local.
  */
 export function ensureSlotShadowHome(
   poolDir: string,
   accountId: string,
   realHome: string = os.homedir(),
+  platform: NodeJS.Platform = process.platform,
 ): string {
   const slotHome = accountShadowHomeDir(poolDir, accountId);
   mkdirSync(slotHome, { recursive: true, mode: 0o700 });
 
   const skipTop = new Set([".Trash", "Library", ".config", ".local"]);
-  try {
-    for (const entry of readdirSync(realHome)) {
-      if (skipTop.has(entry)) continue;
-      safeSymlink(path.join(realHome, entry), path.join(slotHome, entry));
-    }
-  } catch {}
+  if (platform !== "darwin") skipTop.add(".gemini");
+  if (platform === "win32") skipTop.add("AppData");
+  linkAllExcept(
+    realHome,
+    slotHome,
+    (entry) => skipTop.has(entry) || (platform === "win32" && /^ntuser/i.test(entry)),
+    platform,
+  );
+  if (platform !== "darwin") ensureSlotGemini(realHome, slotHome, platform);
 
-  if (process.platform === "darwin") {
+  if (platform === "win32") {
+    for (const part of ["Roaming", "Local"]) {
+      const realPart = path.join(realHome, "AppData", part);
+      const slotPart = path.join(slotHome, "AppData", part);
+      mkdirSync(slotPart, { recursive: true });
+      linkAllExcept(realPart, slotPart, (entry) => entry === "antigravity", platform);
+      mkdirSync(path.join(slotPart, "antigravity"), { recursive: true });
+    }
+    return slotHome;
+  }
+
+  if (platform === "darwin") {
     // Symlink .config and .local directly on macOS
     for (const dirName of [".config", ".local"]) {
       const src = path.join(realHome, dirName);
-      if (existsSync(src)) safeSymlink(src, path.join(slotHome, dirName));
+      if (existsSync(src)) safeLink(src, path.join(slotHome, dirName));
     }
 
     const realLib = path.join(realHome, "Library");
@@ -249,7 +391,7 @@ export function ensureSlotShadowHome(
     try {
       for (const entry of readdirSync(realLib)) {
         if (entry === "Keychains" || entry === "Application Support" || entry === "Preferences") continue;
-        safeSymlink(path.join(realLib, entry), path.join(slotLib, entry));
+        safeLink(path.join(realLib, entry), path.join(slotLib, entry));
       }
     } catch {}
 
@@ -260,7 +402,7 @@ export function ensureSlotShadowHome(
     try {
       for (const entry of readdirSync(realPrefs)) {
         if (entry.startsWith("com.apple.security")) continue;
-        safeSymlink(path.join(realPrefs, entry), path.join(slotPrefs, entry));
+        safeLink(path.join(realPrefs, entry), path.join(slotPrefs, entry));
       }
     } catch {}
 
@@ -270,7 +412,7 @@ export function ensureSlotShadowHome(
     try {
       for (const entry of readdirSync(realAppSup)) {
         if (entry === "antigravity") continue;
-        safeSymlink(path.join(realAppSup, entry), path.join(slotAppSup, entry));
+        safeLink(path.join(realAppSup, entry), path.join(slotAppSup, entry));
       }
     } catch {}
     mkdirSync(path.join(slotAppSup, "antigravity"), { recursive: true, mode: 0o700 });
@@ -309,7 +451,7 @@ export function ensureSlotShadowHome(
     try {
       for (const entry of readdirSync(realConfig)) {
         if (entry === "antigravity") continue;
-        safeSymlink(path.join(realConfig, entry), path.join(slotConfig, entry));
+        safeLink(path.join(realConfig, entry), path.join(slotConfig, entry));
       }
     } catch {}
     mkdirSync(path.join(slotConfig, "antigravity"), { recursive: true, mode: 0o700 });
@@ -320,7 +462,7 @@ export function ensureSlotShadowHome(
     try {
       for (const entry of readdirSync(realLocal)) {
         if (entry === "share") continue;
-        safeSymlink(path.join(realLocal, entry), path.join(slotLocal, entry));
+        safeLink(path.join(realLocal, entry), path.join(slotLocal, entry));
       }
     } catch {}
     const realShare = path.join(realLocal, "share");
@@ -329,7 +471,7 @@ export function ensureSlotShadowHome(
     try {
       for (const entry of readdirSync(realShare)) {
         if (entry === "antigravity") continue;
-        safeSymlink(path.join(realShare, entry), path.join(slotShare, entry));
+        safeLink(path.join(realShare, entry), path.join(slotShare, entry));
       }
     } catch {}
     mkdirSync(path.join(slotShare, "antigravity"), { recursive: true, mode: 0o700 });
@@ -477,7 +619,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
 
   function homeForAccount(acc: StoredAgyAccount): string {
     if (acc.useSystemHome) return realHome;
-    return ensureSlotShadowHome(poolDir, acc.id, realHome);
+    return ensureSlotShadowHome(poolDir, acc.id, realHome, platform);
   }
 
   function envForAccount(acc: StoredAgyAccount): Record<string, string> {
@@ -485,18 +627,16 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     if (!acc.useSystemHome) {
       unlockSlotKeychain(slotHome);
     }
-    const env: Record<string, string> = {
+    return {
       HOME: slotHome,
-      GEMINI_HOME: path.join(realHome, ".gemini"),
       BB_AGY_POOL_DIR: poolDir,
       BB_AGY_ACCOUNT_ID: acc.id,
       BB_AGY_REAL_HOME: realHome,
+      BB_AGY_REAL_ENV: JSON.stringify(
+        Object.fromEntries(SLOT_ENV_KEYS.map((key) => [key, process.env[key] ?? null])),
+      ),
+      ...(acc.useSystemHome ? {} : slotEnvOverrides(slotHome, platform)),
     };
-    if (!acc.useSystemHome && process.platform !== "darwin") {
-      env.XDG_CONFIG_HOME = path.join(slotHome, ".config");
-      env.XDG_DATA_HOME = path.join(slotHome, ".local", "share");
-    }
-    return env;
   }
 
   function nextAccountId(state: StoredAgyPoolState): string {
@@ -627,9 +767,6 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     if (!agyPath) {
       problems.push("Antigravity CLI (`agy`) was not found on PATH (checked ~/.local/bin, /opt/homebrew/bin, /usr/local/bin and $PATH).");
     }
-    if (!supportsIsolatedAccounts(platform)) {
-      problems.push(WINDOWS_ISOLATION_MESSAGE);
-    }
     const nowMs = Date.now();
     const nextId = nextInRotationId(state, nowMs);
     const counts = new Map<string, number>();
@@ -740,9 +877,6 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     },
 
     async startCodeLogin(opts): Promise<HostStatus> {
-      if (!supportsIsolatedAccounts(platform)) {
-        throw new Error(WINDOWS_ISOLATION_MESSAGE);
-      }
       const agyBin = findAgy();
       if (!agyBin) {
         throw new Error("Antigravity CLI (`agy`) was not found on this host.");
@@ -778,7 +912,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
         saveState(state);
       }
 
-      const slotHome = ensureSlotShadowHome(poolDir, acc.id, realHome);
+      const slotHome = ensureSlotShadowHome(poolDir, acc.id, realHome, platform);
       const loginEnv = { ...process.env, ...envForAccount(acc) };
       const child = spawn(agyBin, ["acp", "--login"], {
         env: loginEnv,
@@ -939,7 +1073,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
       saveState(state);
       if (target && !target.useSystemHome) {
         try {
-          rmSync(accountSlotDir(poolDir, id), { recursive: true, force: true });
+          removeSlotDir(accountSlotDir(poolDir, id));
         } catch {}
       }
       return buildStatus(state);

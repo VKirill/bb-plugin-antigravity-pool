@@ -108,15 +108,26 @@ function envForPoolAccount(acc) {
     ? realHome
     : path.join(poolDir, "accounts", acc.id, "home");
   if (!acc.useSystemHome) unlockKeychainIfNeeded(slotHome);
-  const nextEnv = {
-    ...process.env,
-    HOME: slotHome,
-    GEMINI_HOME: path.join(realHome, ".gemini"),
-    BB_AGY_ACCOUNT_ID: acc.id,
-  };
+  // Mirrors slotEnvOverrides() in lib/account-pool.ts. Start from the host's
+  // own values (BB_AGY_REAL_ENV), so switching from an isolated slot to the
+  // system account never keeps the previous slot's overrides.
+  const nextEnv = { ...process.env, HOME: slotHome, BB_AGY_ACCOUNT_ID: acc.id };
+  let realEnv = {};
+  try { realEnv = JSON.parse(process.env.BB_AGY_REAL_ENV || "{}"); } catch {}
+  for (const [key, value] of Object.entries(realEnv)) {
+    if (typeof value === "string") nextEnv[key] = value;
+    else delete nextEnv[key];
+  }
   if (!acc.useSystemHome && process.platform !== "darwin") {
-    nextEnv.XDG_CONFIG_HOME = path.join(slotHome, ".config");
-    nextEnv.XDG_DATA_HOME = path.join(slotHome, ".local", "share");
+    nextEnv.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "1";
+    if (process.platform === "win32") {
+      nextEnv.USERPROFILE = slotHome;
+      nextEnv.APPDATA = path.join(slotHome, "AppData", "Roaming");
+      nextEnv.LOCALAPPDATA = path.join(slotHome, "AppData", "Local");
+    } else {
+      nextEnv.XDG_CONFIG_HOME = path.join(slotHome, ".config");
+      nextEnv.XDG_DATA_HOME = path.join(slotHome, ".local", "share");
+    }
   }
   return nextEnv;
 }

@@ -8,7 +8,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -22,6 +24,7 @@ import {
   isAccountQuotaExhausted,
   isAgyQuotaError,
   parseAgyUsageOutput,
+  removeSlotDir,
 } from "../lib/account-pool.ts";
 import { ACP_SHIM_SOURCE, ensureMaterializedShim } from "../lib/shim-source.ts";
 import { AGY_POOL_MODELS, resolveAgyVariantModelId } from "../lib/model-catalog.ts";
@@ -194,7 +197,7 @@ test("createAgyAccountPool performs round-robin rotation, thread pinning, quota 
     const sB1 = pool.resolveLaunchSpec(baseSpec, { threadId: "thr_b" });
     assert.equal(sB1.env.BB_AGY_ACCOUNT_ID, "account-2");
     assert.notEqual(sB1.env.HOME, homeDir);
-    assert.equal(sB1.env.GEMINI_HOME, path.join(homeDir, ".gemini"));
+    assert.equal(sB1.env.GEMINI_HOME, undefined);
 
     // Thread A follow-up stays pinned to account-1
     const sA2 = pool.resolveLaunchSpec(baseSpec, { threadId: "thr_a" });
@@ -222,27 +225,148 @@ test("createAgyAccountPool performs round-robin rotation, thread pinning, quota 
   }
 });
 
-test("isolated accounts are refused on Windows with a clear message", async () => {
-  const tmp = makeTempDir("agy-win-guard-");
-  try {
-    const pool = createAgyAccountPool({
-      poolDir: path.join(tmp, "pool"),
-      homeDir: path.join(tmp, "home"),
-      findAgyBinary: () => path.join(tmp, "agy"),
-      findWrapperBinary: () => null,
-      platform: "win32",
-    });
-    await assert.rejects(() => pool.startCodeLogin({ label: "Second" }), /not supported on Windows/);
-    const status = await pool.getStatus();
-    assert.ok(status.problems.some((p) => /not supported on Windows/.test(p)));
-    assert.equal(existsSync(path.join(tmp, "pool", "accounts")), false);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
+test("isolated slots get per-OS environment: file token storage on Linux and Windows, USERPROFILE/AppData on Windows", async () => {
+  for (const platform of ["linux", "win32"]) {
+    const tmp = makeTempDir(`agy-env-${platform}-`);
+    try {
+      const homeDir = path.join(tmp, "home");
+      const poolDir = path.join(tmp, "pool");
+      mkdirSync(homeDir, { recursive: true });
+      mkdirSync(poolDir, { recursive: true });
+      writeFileSync(
+        path.join(poolDir, "pool.json"),
+        JSON.stringify({
+          version: 1,
+          initialized: true,
+          cursor: 0,
+          accounts: [
+            { id: "account-1", label: "Main", enabled: true, useSystemHome: true, status: "signed_in", quotas: [] },
+            { id: "account-2", label: "Work", enabled: true, useSystemHome: false, status: "signed_in", quotas: [] },
+          ],
+          threadAccounts: {},
+          sessionAccounts: {},
+        }),
+      );
+      const pool = createAgyAccountPool({
+        poolDir,
+        homeDir,
+        findAgyBinary: () => null,
+        findWrapperBinary: () => null,
+        platform,
+      });
+      const spec = { command: "agy", args: ["acp", "--stdio"], env: {} };
+      const system = pool.resolveLaunchSpec(spec, { threadId: "thr_sys" });
+      assert.equal(system.env.BB_AGY_ACCOUNT_ID, "account-1");
+      assert.equal(system.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, undefined);
+      assert.equal(system.env.USERPROFILE, undefined);
+
+      const isolated = pool.resolveLaunchSpec(spec, { threadId: "thr_iso" });
+      const slotHome = path.join(poolDir, "accounts", "account-2", "home");
+      assert.equal(isolated.env.BB_AGY_ACCOUNT_ID, "account-2");
+      assert.equal(isolated.env.HOME, slotHome);
+      assert.equal(isolated.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, "1");
+      assert.equal(typeof JSON.parse(isolated.env.BB_AGY_REAL_ENV), "object");
+      if (platform === "win32") {
+        assert.equal(isolated.env.USERPROFILE, slotHome);
+        assert.equal(isolated.env.APPDATA, path.join(slotHome, "AppData", "Roaming"));
+        assert.equal(isolated.env.LOCALAPPDATA, path.join(slotHome, "AppData", "Local"));
+        assert.equal(isolated.env.XDG_CONFIG_HOME, undefined);
+      } else {
+        assert.equal(isolated.env.XDG_CONFIG_HOME, path.join(slotHome, ".config"));
+        assert.equal(isolated.env.XDG_DATA_HOME, path.join(slotHome, ".local", "share"));
+        assert.equal(isolated.env.USERPROFILE, undefined);
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
 });
 
-// Shadow homes need symlinks, which normal Windows users cannot create; the plugin refuses isolated accounts there.
-test("ensureSlotShadowHome isolates credentials and security plist while sharing .gemini", { skip: process.platform === "win32" }, () => {
+function makeFakeRealHome(root) {
+  const real = path.join(root, "real-home");
+  const cli = path.join(real, ".gemini", "antigravity-cli");
+  mkdirSync(path.join(cli, "conversations"), { recursive: true });
+  mkdirSync(path.join(real, ".gemini", "skills", "demo"), { recursive: true });
+  mkdirSync(path.join(real, "workspace", "project"), { recursive: true });
+  writeFileSync(path.join(cli, "antigravity-oauth-token"), "REAL-TOKEN");
+  writeFileSync(path.join(cli, "settings.json"), '{"shared":true}');
+  writeFileSync(path.join(cli, "conversations", "c1.json"), "conversation");
+  writeFileSync(path.join(real, "workspace", "project", "keep.txt"), "keep");
+  writeFileSync(path.join(real, ".gitconfig"), "[user]\nname = Test\n");
+  if (process.platform === "win32") {
+    mkdirSync(path.join(real, "AppData", "Roaming", "antigravity"), { recursive: true });
+    mkdirSync(path.join(real, "AppData", "Roaming", "OtherApp"), { recursive: true });
+    mkdirSync(path.join(real, "AppData", "Local", "agy", "bin"), { recursive: true });
+    writeFileSync(path.join(real, "AppData", "Roaming", "antigravity", "real.txt"), "real");
+  }
+  return real;
+}
+
+// On macOS the sign-in lives in the slot's own keychain, so `.gemini` is linked whole (covered by the macOS test).
+// On Linux and Windows agy keeps it in .gemini/antigravity-cli/antigravity-oauth-token, which must stay per slot.
+test("file-token slots share .gemini but keep their own sign-in file (Linux and Windows layout)", () => {
+  const platforms = process.platform === "darwin" ? ["linux"] : [process.platform];
+  for (const platform of platforms) {
+    const tmp = makeTempDir("agy-slot-gemini-");
+    try {
+      const real = makeFakeRealHome(tmp);
+      const poolDir = path.join(tmp, "pool");
+      const realCli = path.join(real, ".gemini", "antigravity-cli");
+
+      // An older plugin version linked the whole .gemini: the slot must migrate without touching the target.
+      const oldSlot = path.join(poolDir, "accounts", "account-2", "home");
+      mkdirSync(oldSlot, { recursive: true });
+      symlinkSync(path.join(real, ".gemini"), path.join(oldSlot, ".gemini"), platform === "win32" ? "junction" : undefined);
+
+      const slotHome = ensureSlotShadowHome(poolDir, "account-2", real, platform);
+      const slotGemini = path.join(slotHome, ".gemini");
+      const slotCli = path.join(slotGemini, "antigravity-cli");
+
+      assert.equal(lstatSync(slotGemini).isSymbolicLink(), false);
+      assert.equal(lstatSync(slotCli).isSymbolicLink(), false);
+      assert.equal(readFileSync(path.join(realCli, "antigravity-oauth-token"), "utf8"), "REAL-TOKEN");
+      assert.equal(existsSync(path.join(slotCli, "antigravity-oauth-token")), false);
+
+      // Shared: skills, conversations, settings, workspace, dotfiles
+      assert.equal(realpathSync(path.join(slotGemini, "skills")), realpathSync(path.join(real, ".gemini", "skills")));
+      assert.equal(realpathSync(path.join(slotCli, "conversations")), realpathSync(path.join(realCli, "conversations")));
+      assert.equal(readFileSync(path.join(slotCli, "conversations", "c1.json"), "utf8"), "conversation");
+      assert.equal(readFileSync(path.join(slotCli, "settings.json"), "utf8"), '{"shared":true}');
+      assert.equal(readFileSync(path.join(slotHome, "workspace", "project", "keep.txt"), "utf8"), "keep");
+      assert.equal(readFileSync(path.join(slotHome, ".gitconfig"), "utf8"), "[user]\nname = Test\n");
+
+      // A sign-in written in the slot never reaches the real home
+      writeFileSync(path.join(slotCli, "antigravity-oauth-token"), "SLOT-TOKEN");
+      assert.equal(readFileSync(path.join(realCli, "antigravity-oauth-token"), "utf8"), "REAL-TOKEN");
+      // A conversation written through the slot is visible to every account
+      writeFileSync(path.join(slotCli, "conversations", "c2.json"), "from slot");
+      assert.equal(readFileSync(path.join(realCli, "conversations", "c2.json"), "utf8"), "from slot");
+
+      if (platform === "win32") {
+        const slotRoaming = path.join(slotHome, "AppData", "Roaming");
+        assert.equal(lstatSync(path.join(slotRoaming, "antigravity")).isSymbolicLink(), false);
+        assert.equal(existsSync(path.join(slotRoaming, "antigravity", "real.txt")), false);
+        assert.equal(realpathSync(path.join(slotRoaming, "OtherApp")), realpathSync(path.join(real, "AppData", "Roaming", "OtherApp")));
+        assert.ok(existsSync(path.join(slotHome, "AppData", "Local", "agy", "bin")));
+      }
+
+      // Removing the slot deletes only the slot, never what its links point to
+      removeSlotDir(path.join(poolDir, "accounts", "account-2"));
+      assert.equal(existsSync(path.join(poolDir, "accounts", "account-2")), false);
+      assert.equal(readFileSync(path.join(realCli, "antigravity-oauth-token"), "utf8"), "REAL-TOKEN");
+      assert.equal(readFileSync(path.join(realCli, "conversations", "c1.json"), "utf8"), "conversation");
+      assert.equal(readFileSync(path.join(real, "workspace", "project", "keep.txt"), "utf8"), "keep");
+      assert.equal(readFileSync(path.join(real, ".gitconfig"), "utf8"), "[user]\nname = Test\n");
+      if (platform === "win32") {
+        assert.equal(readFileSync(path.join(real, "AppData", "Roaming", "antigravity", "real.txt"), "utf8"), "real");
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+});
+
+test("macOS slots link .gemini whole and isolate the keychain and security preferences", { skip: process.platform !== "darwin" }, () => {
   const tmp = makeTempDir("agy-shadow-home-");
   try {
     const fakeRealHome = path.join(tmp, "real-home");

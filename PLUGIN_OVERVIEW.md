@@ -24,11 +24,12 @@ A curated Gemini list: Gemini 4 Neon, Gemini 4 Carbon and Gemini 4 Hydrogen. You
 
 - The Google Antigravity CLI (`agy`) installed and signed in on each BB host that runs these chats.
 - Your own Google accounts with Antigravity access. The pool helps most with two or more accounts that each have their own quota.
-- macOS or Linux for several accounts. On Windows the plugin runs with the account signed in to `agy` only.
+- macOS, Linux or Windows. Extra accounts work on all three, with no administrator rights needed.
 
 ## Good to know
 
 - On macOS each extra account gets its own keychain with an empty password, unlocked automatically so `agy` can run unattended. File permissions and your macOS user protect it.
+- On Linux and Windows `agy` keeps each account's sign-in in a file inside that account's folder, protected by file permissions.
 - Removing an account deletes its folder and stored sign-in, but does not sign it out on Google's side.
 - Check that using several accounts is allowed by the terms of your Antigravity plan.
 

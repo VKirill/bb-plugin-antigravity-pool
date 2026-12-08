@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-antigravity-account-pool",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Google Antigravity (agy) provider for BB that pools several Google accounts: round-robin chats, isolated per-account sign-in, live quotas and automatic mid-turn failover.",
   "keywords": [
     "bb",
@@ -23,7 +23,7 @@
   },
   "bb": {
     "name": "Antigravity Account Pool",
-    "description": "Spread your BB chats across several Google Antigravity accounts and keep working when one runs out of quota. Each new chat takes the next account in turn and stays on it, and a reply that hits a 5-hour or weekly limit continues on another account in the same conversation. Settings show live Gemini and Claude/GPT quotas for every account, and each extra account signs in through Google's own page into its own slot. Requires the Google Antigravity CLI (agy) on each host and your own Google accounts; extra accounts need macOS or Linux.",
+    "description": "Spread your BB chats across several Google Antigravity accounts and keep working when one runs out of quota. Each new chat takes the next account in turn and stays on it, and a reply that hits a 5-hour or weekly limit continues on another account in the same conversation. Settings show live Gemini and Claude/GPT quotas for every account, and each extra account signs in through Google's own page into its own slot. Requires the Google Antigravity CLI (agy) on each host and your own Google accounts. Works on macOS, Linux and Windows.",
     "branding": {
       "icon": "./icons/antigravity-pool.svg"
     },

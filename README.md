@@ -43,7 +43,7 @@ A [BB](https://getbb.app) agent provider for **Google Antigravity** (`agy`) that
 | BB | `>= 0.46` (plugin SDK `>= 0.6.49`) |
 | Antigravity CLI | `agy` installed on the BB host that runs the agent, found in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` or on `PATH`. See the [Antigravity getting started guide](https://antigravity.google/docs/getting-started). |
 | Google accounts | At least one Google account with Antigravity access. The pool is most useful with two or more accounts that have their own quotas (for example, several Ultra subscriptions). |
-| OS | macOS or Linux for several accounts; on Windows only the System CLI account works (see [Platform support](#platform-support)). |
+| OS | macOS, Linux or Windows (see [Platform support](#platform-support)). |
 
 ## Install
 
@@ -119,7 +119,7 @@ There can be one System CLI account and any number of isolated slots. Account id
 
 ```tree
 ~/.agy-pool/accounts/account-2/home/
-├── .gemini -> ~/.gemini          # shared: skills, MCP servers, plugins, AGENTS.md, conversations
+├── .gemini -> ~/.gemini          # macOS: shared whole (skills, MCP servers, plugins, AGENTS.md, conversations)
 ├── .ssh -> ~/.ssh                # shared
 ├── .gitconfig -> ~/.gitconfig    # shared
 ├── workspace -> ~/workspace      # shared (every top-level entry of ~ is linked)
@@ -131,9 +131,21 @@ There can be one System CLI account and any number of isolated slots. Account id
         └── …                             # everything else linked
 ```
 
-On Linux the isolated parts are `~/.config/antigravity` and `~/.local/share/antigravity`; `XDG_CONFIG_HOME` and `XDG_DATA_HOME` point into the slot, everything else is linked.
+On Linux and Windows `agy` keeps the sign-in in a file, `~/.gemini/antigravity-cli/antigravity-oauth-token`, instead of a keychain. The plugin starts isolated accounts with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, and the slot gets a real `.gemini` folder whose entries all link to your real `~/.gemini` except that one file:
 
-`GEMINI_HOME` always points to your real `~/.gemini`, so every account sees the same conversations. This is what makes failover possible: another account can load the same session.
+```tree
+~/.agy-pool/accounts/account-2/home/.gemini/       # Linux and Windows
+├── skills -> ~/.gemini/skills                     # shared (every entry is linked)
+└── antigravity-cli/
+    ├── conversations -> ~/.gemini/antigravity-cli/conversations   # shared
+    ├── settings.json -> …                                         # shared
+    └── antigravity-oauth-token                    # ISOLATED: this account's sign-in
+```
+
+- **Linux:** `~/.config/antigravity` and `~/.local/share/antigravity` are isolated too; `XDG_CONFIG_HOME` and `XDG_DATA_HOME` point into the slot.
+- **Windows:** `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` point into the slot, and the `antigravity` folders in `AppData\Roaming` and `AppData\Local` are isolated. Windows does not let normal users create symlinks, so folders are linked with junctions and files with hard links; neither needs administrator rights.
+
+Every account therefore sees the same conversations. This is what makes failover possible: another account can load the same session. **Remove** deletes only the slot's own files and links, never what the links point to.
 
 ### 3. Rotation and pinning
 
@@ -258,7 +270,7 @@ Permission modes: **Accept edits** and **Full access**.
 
 Set `BB_AGY_POOL_DIR` in the BB host environment to keep the pool somewhere other than `~/.agy-pool`.
 
-The plugin starts `agy` with these variables: `HOME` (real or shadow home), `GEMINI_HOME` (always your real `~/.gemini`), `BB_AGY_POOL_DIR`, `BB_AGY_ACCOUNT_ID`, `BB_AGY_REAL_HOME`, `BB_AGY_THREAD_ID`, and on Linux `XDG_CONFIG_HOME` / `XDG_DATA_HOME` for isolated accounts.
+The plugin starts `agy` with these variables: `HOME` (real or shadow home), `BB_AGY_POOL_DIR`, `BB_AGY_ACCOUNT_ID`, `BB_AGY_REAL_HOME`, `BB_AGY_REAL_ENV` (host values the failover shim restores when it switches accounts) and `BB_AGY_THREAD_ID`. Isolated accounts on Linux and Windows also get `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, plus `XDG_CONFIG_HOME` / `XDG_DATA_HOME` on Linux or `USERPROFILE` / `APPDATA` / `LOCALAPPDATA` on Windows.
 
 <details>
 <summary>Which <code>agy</code> binary is started</summary>
@@ -273,6 +285,7 @@ The host prefers an ACP wrapper named `agy_acp_server.par` if it finds one in `~
 > Read this before adding accounts on a shared machine.
 
 - The plugin **never extracts** credentials from your Keychain or config files. Every sign-in is done by `agy` itself through Google's official OAuth page.
+- On Linux and Windows the sign-in of an isolated account is a plain file in its slot (`.gemini/antigravity-cli/antigravity-oauth-token`), just as `agy` stores the main account's sign-in there. It is protected only by file permissions.
 - On macOS each isolated slot gets its **own keychain** at `~/.agy-pool/accounts/<id>/home/Library/Keychains/login.keychain-db`. It is created with an **empty password** and unlocked automatically, because `agy` runs unattended. It is protected by file permissions (`0700` directories) and your macOS user account, not by a password. Anyone who can read your home directory can read those tokens.
 - Your real login keychain and your real `com.apple.security*` preferences are never modified.
 - `pool.json` holds no secrets: only account ids, labels, quota numbers and chat bindings.
@@ -284,8 +297,11 @@ The host prefers an ACP wrapper named `agy_acp_server.par` if it finds one in `~
 | Platform | Status |
 |---|---|
 | macOS | Supported and tested (isolated keychain per account) |
-| Linux | Supported (isolation via `~/.config/antigravity` and `~/.local/share/antigravity`) |
-| Windows | The plugin installs and runs (checked on a clean Windows Server 2022). Only the System CLI account can be used: Windows does not let normal users create the links a separate sign-in slot needs, so **Add account via link** is turned off there |
+| Linux | Supported (own sign-in file per account) |
+| Windows | Supported since 0.2.3 (own sign-in file per account, junctions instead of symlinks, no administrator rights needed) |
+
+> [!WARNING]
+> **Linux, versions before 0.2.3:** extra accounts shared the main account's sign-in file, so signing in a new account replaced the main sign-in. After updating, press **Sign in again** on each extra Linux account. If the main account then shows the wrong Google account, run `agy` in a terminal and sign in again.
 
 ## Troubleshooting
 

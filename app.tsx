@@ -380,7 +380,7 @@ function HostPoolCard({
           <button
             type="button"
             className="rounded border px-2.5 py-1 text-xs font-medium hover:bg-muted"
-            disabled={busy || !st.agyFound || st.platform === "win32"}
+            disabled={busy || !st.agyFound}
             onClick={() => {
               onStartCodeLogin(host.hostId, { label: newLabel.trim() || undefined });
               setNewLabel("");
