@@ -43,7 +43,7 @@ A [BB](https://getbb.app) agent provider for **Google Antigravity** (`agy`) that
 | BB | `>= 0.46` (plugin SDK `>= 0.6.49`) |
 | Antigravity CLI | `agy` installed on the BB host that runs the agent, found in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` or on `PATH`. See the [Antigravity getting started guide](https://antigravity.google/docs/getting-started). |
 | Google accounts | At least one Google account with Antigravity access. The pool is most useful with two or more accounts that have their own quotas (for example, several Ultra subscriptions). |
-| OS | macOS or Linux (see [Platform support](#platform-support)). |
+| OS | macOS or Linux for several accounts; on Windows only the System CLI account works (see [Platform support](#platform-support)). |
 
 ## Install
 
@@ -282,7 +282,7 @@ The host prefers an ACP wrapper named `agy_acp_server.par` if it finds one in `~
 |---|---|
 | macOS | Supported and tested (isolated keychain per account) |
 | Linux | Supported (isolation via `~/.config/antigravity` and `~/.local/share/antigravity`) |
-| Windows | Not tested. The System CLI account may work; isolated accounts are not supported |
+| Windows | The plugin installs and runs (checked on a clean Windows Server 2022). Only the System CLI account can be used: Windows does not let normal users create the links a separate sign-in slot needs, so **Add account via link** is turned off there |
 
 ## Troubleshooting
 

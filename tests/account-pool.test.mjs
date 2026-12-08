@@ -222,7 +222,27 @@ test("createAgyAccountPool performs round-robin rotation, thread pinning, quota 
   }
 });
 
-test("ensureSlotShadowHome isolates credentials and security plist while sharing .gemini", () => {
+test("isolated accounts are refused on Windows with a clear message", async () => {
+  const tmp = makeTempDir("agy-win-guard-");
+  try {
+    const pool = createAgyAccountPool({
+      poolDir: path.join(tmp, "pool"),
+      homeDir: path.join(tmp, "home"),
+      findAgyBinary: () => path.join(tmp, "agy"),
+      findWrapperBinary: () => null,
+      platform: "win32",
+    });
+    await assert.rejects(() => pool.startCodeLogin({ label: "Second" }), /not supported on Windows/);
+    const status = await pool.getStatus();
+    assert.ok(status.problems.some((p) => /not supported on Windows/.test(p)));
+    assert.equal(existsSync(path.join(tmp, "pool", "accounts")), false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// Shadow homes need symlinks, which normal Windows users cannot create; the plugin refuses isolated accounts there.
+test("ensureSlotShadowHome isolates credentials and security plist while sharing .gemini", { skip: process.platform === "win32" }, () => {
   const tmp = makeTempDir("agy-shadow-home-");
   try {
     const fakeRealHome = path.join(tmp, "real-home");

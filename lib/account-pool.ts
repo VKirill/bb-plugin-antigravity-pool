@@ -63,6 +63,7 @@ export interface AgyAccountPoolOptions {
   findAgyBinary?: () => string | null;
   findWrapperBinary?: () => string | null;
   now?: () => string;
+  platform?: NodeJS.Platform;
 }
 
 const MAX_THREAD_BINDINGS = 2000;
@@ -71,6 +72,14 @@ const DEFAULT_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 
 export const QUOTA_ERROR_PATTERN =
   /resource_exhausted|quota exceeded|usage quota|rate limit|rate limited|too many requests|limit reached|five hour limit|weekly limit|\b429\b/i;
+
+export const WINDOWS_ISOLATION_MESSAGE =
+  "Isolated accounts are not supported on Windows yet: Windows does not let normal users create the links a separate sign-in slot needs. The system agy account works.";
+
+/** Isolated sign-in slots rely on symlinks and HOME/XDG overrides, available on macOS and Linux only. */
+export function supportsIsolatedAccounts(platform: NodeJS.Platform = process.platform): boolean {
+  return platform !== "win32";
+}
 
 export function defaultPoolDir(homeDir: string = os.homedir()): string {
   const override = process.env.BB_AGY_POOL_DIR?.trim();
@@ -413,6 +422,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
   const findAgy = options.findAgyBinary ?? (() => findAgyCommand(realHome));
   const findWrapper = options.findWrapperBinary ?? (() => findAgyWrapperCommand(realHome));
   const nowIso = options.now ?? (() => new Date().toISOString());
+  const platform = options.platform ?? process.platform;
 
   let pendingLogin: PendingLoginProcess | null = null;
 
@@ -617,6 +627,9 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     if (!agyPath) {
       problems.push("Antigravity CLI (`agy`) was not found on PATH (checked ~/.local/bin, /opt/homebrew/bin, /usr/local/bin and $PATH).");
     }
+    if (!supportsIsolatedAccounts(platform)) {
+      problems.push(WINDOWS_ISOLATION_MESSAGE);
+    }
     const nowMs = Date.now();
     const nextId = nextInRotationId(state, nowMs);
     const counts = new Map<string, number>();
@@ -727,6 +740,9 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     },
 
     async startCodeLogin(opts): Promise<HostStatus> {
+      if (!supportsIsolatedAccounts(platform)) {
+        throw new Error(WINDOWS_ISOLATION_MESSAGE);
+      }
       const agyBin = findAgy();
       if (!agyBin) {
         throw new Error("Antigravity CLI (`agy`) was not found on this host.");

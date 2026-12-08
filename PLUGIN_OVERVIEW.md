@@ -24,7 +24,7 @@ A curated Gemini list: Gemini 4 Neon, Gemini 4 Carbon and Gemini 4 Hydrogen. You
 
 - The Google Antigravity CLI (`agy`) installed and signed in on each BB host that runs these chats.
 - Your own Google accounts with Antigravity access. The pool helps most with two or more accounts that each have their own quota.
-- macOS or Linux. Windows is not tested.
+- macOS or Linux for several accounts. On Windows the plugin runs with the account signed in to `agy` only.
 
 ## Good to know
 
