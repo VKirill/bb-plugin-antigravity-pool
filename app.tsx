@@ -453,7 +453,7 @@ function AntigravityPoolSettings() {
 
 function AntigravityPoolIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg className={className} width="1em" height="1em" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="agy-pool-inline" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#4285F4" />
