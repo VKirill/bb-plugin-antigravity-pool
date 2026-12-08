@@ -4,6 +4,13 @@ import type { AgyAccountView, HostEntry } from "./contract";
 import { detectLocale, t, useLocale } from "./i18n";
 import type { rpcContract } from "./server";
 
+/** Default labels the pool gave the System CLI account (older versions stored the Russian one). */
+const DEFAULT_SYSTEM_LABELS = new Set(["Main account (CLI)", "Основной аккаунт (CLI)"]);
+
+function displayLabel(label: string): string {
+  return DEFAULT_SYSTEM_LABELS.has(label) ? t("mainAccountCli") : label;
+}
+
 function formatTimestamp(iso: string | null): string {
   if (!iso) return t("neverUsed");
   const ms = Date.parse(iso);
@@ -46,7 +53,7 @@ function AccountRowCard({
     <div className="rounded-md border p-3 flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-sm">{account.label}</span>
+          <span className="font-medium text-sm">{displayLabel(account.label)}</span>
           <span className="text-xs text-muted-foreground">({account.id})</span>
           <span
             className={`rounded px-2 py-0.5 text-xs font-medium ${

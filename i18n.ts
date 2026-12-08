@@ -13,6 +13,7 @@ const en = {
   refreshStatus: "Refresh status",
   noHostsWithAgy:
     "No connected machine has the Antigravity CLI (agy). Install agy on a machine connected to BB, sign in with `agy`, then press “Refresh status”.",
+  mainAccountCli: "Main account (CLI)",
   neverUsed: "not used yet",
   signedIn: "Signed in",
   signedOut: "Signed out",
@@ -68,6 +69,7 @@ const ru: Record<I18nKey, string> = {
   refreshStatus: "Обновить статус",
   noHostsWithAgy:
     "Ни на одной подключённой машине нет Antigravity CLI (agy). Установите agy на машину, подключённую к BB, войдите командой `agy` и нажмите «Обновить статус».",
+  mainAccountCli: "Основной аккаунт (CLI)",
   neverUsed: "ещё не использовался",
   signedIn: "Авторизован",
   signedOut: "Не авторизован",

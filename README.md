@@ -73,8 +73,11 @@ bb plugin list | grep antigravity-account-pool
 1. **Sign in to `agy` once** in a terminal on the host: run `agy` and finish the Google sign-in.
 2. **Open BB Settings → "Antigravity Pool — accounts".** On first load the plugin imports the CLI account as `account-1` ("Main account (CLI)"). If it does not, press **Import system agy**.
 3. **Add a second account.** Type a name (optional) and press **+ Add account via link**. Open the Google link, sign in to the other Google account, copy the authorization code (or the whole URL of the page you land on) and paste it into the field, then press **Confirm code**. The link stays valid for 10 minutes.
-4. **Repeat** for more accounts.
+4. **Repeat** for more accounts: there is no limit, every new one becomes `account-3`, `account-4`, and so on, and joins the rotation as soon as its sign-in is confirmed.
 5. **Start a chat** with the **Antigravity Pool** provider. Each new chat takes the account marked **Next chat**.
+
+> [!TIP]
+> **Adding many accounts.** Sign-ins run one at a time per machine: finish the current one before starting the next, because a new sign-in cancels the unfinished one. Add each Google account only once — the plugin cannot tell that two slots belong to the same Google account, and two slots of one account share one quota. Accounts are per machine: add them on every BB host that runs Antigravity chats.
 
 The same steps from the command line:
 
