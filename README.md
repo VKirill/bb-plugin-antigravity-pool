@@ -1,4 +1,4 @@
-# Antigravity Pool for BB
+# Antigravity Account Pool for BB
 
 [Русский](README.ru.md)
 
@@ -27,7 +27,7 @@ A [BB](https://getbb.app) agent provider for **Google Antigravity** (`agy`) that
 
 ## Features
 
-- **One provider, many accounts.** BB shows a single "Antigravity Pool" provider; behind it sit as many Google accounts as you add.
+- **One provider, many accounts.** BB shows a single "Antigravity Pool" provider (plugin id `antigravity-account-pool`); behind it sit as many Google accounts as you add.
 - **Round-robin rotation with pinning.** Every new BB chat gets the next healthy account and stays on it for its whole life, so the conversation history and caches stay consistent.
 - **Zero-config first account.** The account you are already signed in to in the `agy` CLI is imported automatically — no second login.
 - **Isolated sign-in per extra account.** Each additional account signs in through the official Google OAuth flow (`agy acp --login`) into its own slot. Only the credential store is isolated; your skills, MCP servers, plugins, `AGENTS.md`, SSH keys, git config and chat history stay shared.
@@ -47,7 +47,13 @@ A [BB](https://getbb.app) agent provider for **Google Antigravity** (`agy`) that
 
 ## Install
 
-Install from GitHub on your BB server:
+Install from the BB plugin store: open **Plugins**, search for **Antigravity Account Pool** and press **Install**. Or from the command line:
+
+```sh
+bb plugin install antigravity-account-pool@bb-community
+```
+
+Or straight from GitHub:
 
 ```sh
 bb plugin install git:https://github.com/VKirill/bb-plugin-antigravity-pool.git@^0.1.0
@@ -56,7 +62,7 @@ bb plugin install git:https://github.com/VKirill/bb-plugin-antigravity-pool.git@
 BB builds the plugin and starts it. Check that it is running:
 
 ```sh
-bb plugin list | grep antigravity-pool
+bb plugin list | grep antigravity-account-pool
 ```
 
 > [!TIP]
@@ -294,14 +300,14 @@ The host prefers an ACP wrapper named `agy_acp_server.par` if it finds one in `~
 Plugin logs:
 
 ```sh
-bb plugin logs antigravity-pool
+bb plugin logs antigravity-account-pool
 ```
 
 ## Update and uninstall
 
 ```sh
-bb plugin update antigravity-pool
-bb plugin uninstall antigravity-pool
+bb plugin update antigravity-account-pool
+bb plugin uninstall antigravity-account-pool
 ```
 
 Uninstalling does not touch `~/.agy-pool` (accounts and isolated sign-ins). Delete that folder yourself if you no longer need it.

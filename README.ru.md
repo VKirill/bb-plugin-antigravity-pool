@@ -1,4 +1,4 @@
-# Antigravity Pool для BB
+# Antigravity Account Pool для BB
 
 [English](README.md)
 
@@ -27,7 +27,7 @@
 
 ## Возможности
 
-- **Один провайдер, много аккаунтов.** В BB виден один провайдер «Antigravity Pool», а за ним стоит столько аккаунтов Google, сколько вы добавите.
+- **Один провайдер, много аккаунтов.** В BB виден один провайдер «Antigravity Pool» (имя плагина — `antigravity-account-pool`), а за ним стоит столько аккаунтов Google, сколько вы добавите.
 - **Очередь с привязкой.** Каждый новый чат получает следующий доступный аккаунт и остаётся на нём до конца, поэтому история разговора не теряется.
 - **Первый аккаунт без настройки.** Аккаунт, в который вы уже вошли в `agy`, подключается сам — второй раз входить не нужно.
 - **Отдельный вход для каждого дополнительного аккаунта.** Новый аккаунт входит через официальную страницу Google (`agy acp --login`) в свой отдельный слот. Отделено только хранилище входа, а скиллы, MCP-серверы, плагины, `AGENTS.md`, SSH-ключи, настройки git и история чатов остаются общими.
@@ -47,7 +47,13 @@
 
 ## Установка
 
-Установите плагин с GitHub на сервер BB:
+Установите плагин из магазина BB: откройте **Plugins**, найдите **Antigravity Account Pool** и нажмите **Install**. Или из командной строки:
+
+```sh
+bb plugin install antigravity-account-pool@bb-community
+```
+
+Или напрямую с GitHub:
 
 ```sh
 bb plugin install git:https://github.com/VKirill/bb-plugin-antigravity-pool.git@^0.1.0
@@ -56,7 +62,7 @@ bb plugin install git:https://github.com/VKirill/bb-plugin-antigravity-pool.git@
 BB соберёт плагин и запустит его. Проверить, что он работает:
 
 ```sh
-bb plugin list | grep antigravity-pool
+bb plugin list | grep antigravity-account-pool
 ```
 
 > [!TIP]
@@ -294,14 +300,14 @@ Host: Mac mini (host_abc123) — connected
 Журнал плагина:
 
 ```sh
-bb plugin logs antigravity-pool
+bb plugin logs antigravity-account-pool
 ```
 
 ## Обновление и удаление
 
 ```sh
-bb plugin update antigravity-pool
-bb plugin uninstall antigravity-pool
+bb plugin update antigravity-account-pool
+bb plugin uninstall antigravity-account-pool
 ```
 
 Удаление плагина не трогает `~/.agy-pool` с аккаунтами и сохранёнными входами. Если они больше не нужны, удалите эту папку сами.
