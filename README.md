@@ -199,7 +199,7 @@ Each host has its own independent pool. CLI commands that change something run o
 
 ## Settings screen
 
-Open **BB Settings → Antigravity Pool — accounts**. For every connected host with `agy` you see the host card and its accounts.
+Open **BB Settings → Antigravity Pool — accounts**. For every connected host with `agy` you see the host card and its accounts. Each account shows the **Google email** it is signed in to, so you can tell the accounts apart. The plugin learns the email from the line `agy` writes to its own log when it starts (`--log-file` for the quota check); it reads nothing from the keychain or the sign-in file.
 
 | Control | What it does |
 |---|---|
@@ -288,7 +288,7 @@ The host prefers an ACP wrapper named `agy_acp_server.par` if it finds one in `~
 - On Linux and Windows the sign-in of an isolated account is a plain file in its slot (`.gemini/antigravity-cli/antigravity-oauth-token`), just as `agy` stores the main account's sign-in there. It is protected only by file permissions.
 - On macOS each isolated slot gets its **own keychain** at `~/.agy-pool/accounts/<id>/home/Library/Keychains/login.keychain-db`. It is created with an **empty password** and unlocked automatically, because `agy` runs unattended. It is protected by file permissions (`0700` directories) and your macOS user account, not by a password. Anyone who can read your home directory can read those tokens.
 - Your real login keychain and your real `com.apple.security*` preferences are never modified.
-- `pool.json` holds no secrets: only account ids, labels, quota numbers and chat bindings.
+- `pool.json` holds no secrets: only account ids, labels, Google emails, quota numbers and chat bindings.
 - **Remove** deletes an isolated slot, including its keychain. It does not sign the account out on Google's side; revoke access in your Google account settings if needed.
 - Using several accounts to work around per-account limits may conflict with the Antigravity / Google terms for your plan. You are responsible for using accounts you are allowed to use.
 

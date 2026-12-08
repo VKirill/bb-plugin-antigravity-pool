@@ -55,6 +55,11 @@ function AccountRowCard({
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-sm">{displayLabel(account.label)}</span>
           <span className="text-xs text-muted-foreground">({account.id})</span>
+          {account.email ? (
+            <span className="text-xs text-muted-foreground" data-agy-email="">
+              {account.email}
+            </span>
+          ) : null}
           <span
             className={`rounded px-2 py-0.5 text-xs font-medium ${
               isSignedIn

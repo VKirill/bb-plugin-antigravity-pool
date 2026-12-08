@@ -23,6 +23,7 @@ import {
   hasZeroPrimaryQuota,
   isAccountQuotaExhausted,
   isAgyQuotaError,
+  parseAgyLogEmail,
   parseAgyUsageOutput,
   removeSlotDir,
 } from "../lib/account-pool.ts";
@@ -101,6 +102,17 @@ test("parseAgyUsageOutput parses TSV quota rows and ignores 1970 epoch reset", (
     ]),
     false,
   );
+});
+
+test("parseAgyLogEmail reads the signed-in account from agy log lines", () => {
+  const log = [
+    "I1208 23:07:57.990553  157 keyring.go:64] keyringAuth: loaded token, expired=false",
+    "I1208 23:07:57.990606    1 server_oauth.go:221] applyAuthResult: email=first@example.com, authMethod=consumer, quotaProject=",
+    "I1208 23:07:57.990613    1 server_oauth.go:226] OAuth: authenticated successfully as second@example.org",
+  ].join("\n");
+  assert.equal(parseAgyLogEmail(log), "second@example.org");
+  assert.equal(parseAgyLogEmail("W cache.go:269] error getting token source: You are not logged into Antigravity."), null);
+  assert.equal(parseAgyLogEmail(""), null);
 });
 
 test("isAgyQuotaError and isAccountQuotaExhausted detect quota limits accurately", () => {

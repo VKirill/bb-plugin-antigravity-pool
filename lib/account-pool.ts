@@ -503,6 +503,28 @@ function defaultState(): StoredAgyPoolState {
   };
 }
 
+const AGY_LOG_EMAIL_PATTERN = /(?:authenticated successfully as|applyAuthResult: email=)\s*([^\s,]+@[^\s,]+)/g;
+
+/** Returns the signed-in Google account email from agy log text (the last one wins), or null. */
+export function parseAgyLogEmail(text: string): string | null {
+  let email: string | null = null;
+  for (const m of text.matchAll(AGY_LOG_EMAIL_PATTERN)) email = m[1] ?? email;
+  return email;
+}
+
+/** Reads the account email from a one-off agy log file and deletes that file. */
+function readAgyLogEmail(logFile: string): string | null {
+  try {
+    return parseAgyLogEmail(readFileSync(logFile, "utf8"));
+  } catch {
+    return null;
+  } finally {
+    try {
+      unlinkSync(logFile);
+    } catch {}
+  }
+}
+
 function runExecFile(
   cmd: string,
   args: string[],
@@ -700,7 +722,13 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
       return { ...acc, lastCheckedAt: checkedAt };
     }
     const accEnv = { ...process.env, ...envForAccount(acc) };
-    const res = await runExecFile(agyBin, ["usage"], accEnv, 15000);
+    // agy logs "authenticated successfully as <email>" on start; a private log file gives the account email.
+    const logFile = path.join(os.tmpdir(), `agy-pool-usage-${randomUUID()}.log`);
+    let res = await runExecFile(agyBin, ["--log-file", logFile, "usage"], accEnv, 15000);
+    if (!res.ok && /flag provided but not defined|unknown flag/i.test(res.stderr)) {
+      res = await runExecFile(agyBin, ["usage"], accEnv, 15000);
+    }
+    const email = readAgyLogEmail(logFile);
     const combined = `${res.stdout}\n${res.stderr}`;
     if (res.ok) {
       const quotas = parseAgyUsageOutput(res.stdout);
@@ -712,6 +740,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
       return {
         ...acc,
         status: "signed_in",
+        email: email ?? acc.email ?? null,
         quotas,
         lastCheckedAt: checkedAt,
         quotaExhaustedUntil: exhausted ? earliestReset ?? new Date(Date.now() + DEFAULT_QUOTA_COOLDOWN_MS).toISOString() : null,
@@ -722,6 +751,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
       return {
         ...acc,
         status: "signed_out",
+        email: null,
         quotas: [],
         lastCheckedAt: checkedAt,
       };

@@ -102,7 +102,7 @@ function formatHostStatusText(entries: HostEntry[]): string {
             ? acc.quotas.map((q) => `${q.group} ${q.window}: ${q.remainingPct}%`).join(" | ")
             : "";
         lines.push(
-          `    - ${acc.id} (${acc.label}) [${flags}] · threads: ${acc.assignedThreads}${quotaSummary ? `\n      quotas: ${quotaSummary}` : ""}`,
+          `    - ${acc.id} (${acc.label}${acc.email ? `, ${acc.email}` : ""}) [${flags}] · threads: ${acc.assignedThreads}${quotaSummary ? `\n      quotas: ${quotaSummary}` : ""}`,
         );
       }
     }
