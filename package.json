@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-antigravity-pool",
-  "version": "0.1.3",
-  "description": "Google Antigravity (agy) ACP provider for BB with multi-account round-robin pooling, isolated per-account auth, live quota tracking, and automatic mid-turn failover.",
+  "version": "0.1.4",
+  "description": "Google Antigravity (agy) provider for BB that pools several Google accounts: round-robin chats, isolated per-account sign-in, live quotas and automatic mid-turn failover.",
   "keywords": [
     "bb",
     "bb-plugin",
@@ -9,7 +9,11 @@
     "antigravity",
     "agy",
     "acp",
-    "account-pool"
+    "account-pool",
+    "gemini",
+    "multi-account",
+    "quota",
+    "failover"
   ],
   "license": "Apache-2.0",
   "type": "module",
@@ -19,7 +23,7 @@
   },
   "bb": {
     "name": "Antigravity Pool",
-    "description": "Провайдер Google Antigravity (agy) с пулером нескольких аккаунтов Ultra: round-robin ротация чатов, изолированная авторизация, живые квоты (5ч/неделя) и автопереключение при лимите.",
+    "description": "Google Antigravity (agy) provider that pools several Google accounts: new chats rotate between accounts, quotas are shown live, and a turn moves to another account when a quota runs out. English and Russian UI.",
     "branding": {
       "icon": "./icons/antigravity-pool.svg"
     },
@@ -46,5 +50,9 @@
     "type": "git",
     "url": "git+https://github.com/VKirill/bb-plugin-antigravity-pool.git"
   },
-  "author": "Kirill Vechkasov"
+  "author": "Kirill Vechkasov",
+  "homepage": "https://github.com/VKirill/bb-plugin-antigravity-pool#readme",
+  "bugs": {
+    "url": "https://github.com/VKirill/bb-plugin-antigravity-pool/issues"
+  }
 }

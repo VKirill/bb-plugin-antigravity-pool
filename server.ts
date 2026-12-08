@@ -50,7 +50,7 @@ export const agyPoolProvider = {
   composerActions: [],
   strings: {
     signInHint:
-      "Add or sign in to Antigravity Ultra accounts in Settings → Plugins → Antigravity Pool (or run `bb agy-pool login`).",
+      "Add or sign in to Antigravity accounts in Settings → Plugins → Antigravity Pool (or run `bb agy-pool login`).",
     expiredHint:
       "Re-authenticate your Antigravity account in Settings → Plugins → Antigravity Pool (or run `bb agy-pool login`).",
     installUrl: "https://antigravity.google/docs/getting-started",
@@ -251,7 +251,7 @@ export default function plugin(bb: BbPluginApi): void {
 
   bb.cli.register({
     name: "agy-pool",
-    summary: "Manage the Antigravity Ultra account pool and per-thread round-robin rotation",
+    summary: "Manage the Antigravity account pool and per-thread round-robin rotation",
     commands: [
       { name: "status", summary: "Show pooled Antigravity accounts and live quotas", usage: "bb agy-pool status [--host <id>]" },
       { name: "check", summary: "Refresh agy usage quotas across pooled accounts", usage: "bb agy-pool check [account-id] [--host <id>]" },

@@ -115,11 +115,23 @@ export function isAccountQuotaExhausted(
   return Number.isFinite(untilMs) && untilMs > nowMs;
 }
 
+/**
+ * The pool only serves Gemini models, so when `agy usage` reports a Gemini
+ * group, only that group decides whether an account is usable. Without one,
+ * every reported group counts.
+ */
+export function primaryQuotaBuckets(quotas: AgyQuotaBucket[]): AgyQuotaBucket[] {
+  if (!Array.isArray(quotas)) return [];
+  const gemini = quotas.filter((q) => /gemini/i.test(q.group));
+  return gemini.length > 0 ? gemini : quotas;
+}
+
 export function hasZeroPrimaryQuota(quotas: AgyQuotaBucket[]): boolean {
-  if (!Array.isArray(quotas) || quotas.length === 0) return false;
-  // Consider an account exhausted only if ALL reported quota groups are at 0%
+  const primary = primaryQuotaBuckets(quotas);
+  if (primary.length === 0) return false;
+  // Exhausted when every primary group has at least one window at 0%
   const byGroup = new Map<string, number>();
-  for (const q of quotas) {
+  for (const q of primary) {
     const prev = byGroup.get(q.group);
     byGroup.set(q.group, prev === undefined ? q.remainingPct : Math.min(prev, q.remainingPct));
   }
@@ -543,7 +555,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     if (res.ok) {
       const quotas = parseAgyUsageOutput(res.stdout);
       const exhausted = hasZeroPrimaryQuota(quotas);
-      const earliestReset = quotas
+      const earliestReset = primaryQuotaBuckets(quotas)
         .filter((q) => q.remainingPct <= 0 && q.resetsAt)
         .map((q) => q.resetsAt!)
         .sort()[0] ?? null;
@@ -553,7 +565,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
         quotas,
         lastCheckedAt: checkedAt,
         quotaExhaustedUntil: exhausted ? earliestReset ?? new Date(Date.now() + DEFAULT_QUOTA_COOLDOWN_MS).toISOString() : null,
-        quotaError: exhausted ? "Лимит квоты 0% по agy usage" : null,
+        quotaError: exhausted ? "agy usage reports 0% quota left" : null,
       };
     }
     if (/please sign in|not signed in|authentication required|unauthenticated/i.test(combined)) {
@@ -578,7 +590,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
 
     const systemAcc: StoredAgyAccount = {
       id: "account-1",
-      label: "Основной аккаунт (CLI)",
+      label: "Main account (CLI)",
       enabled: true,
       useSystemHome: true,
       status: "unknown",
@@ -603,7 +615,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     const wrapperPath = findWrapper();
     const problems: string[] = [];
     if (!agyPath) {
-      problems.push("Antigravity CLI (`agy`) не найден на PATH (~/.local/bin/agy).");
+      problems.push("Antigravity CLI (`agy`) was not found on PATH (checked ~/.local/bin, /opt/homebrew/bin, /usr/local/bin and $PATH).");
     }
     const nowMs = Date.now();
     const nextId = nextInRotationId(state, nowMs);
@@ -687,7 +699,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
       const existing = state.accounts.find((a) => a.useSystemHome);
       const acc: StoredAgyAccount = existing ?? {
         id: nextAccountId(state),
-        label: opts?.label?.trim() || "Основной аккаунт (CLI)",
+        label: opts?.label?.trim() || "Main account (CLI)",
         enabled: true,
         useSystemHome: true,
         status: "unknown",
@@ -701,7 +713,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
       if (opts?.label?.trim()) acc.label = opts.label.trim();
       const probed = await probeSingleAccount(acc);
       if (probed.status !== "signed_in") {
-        throw new Error("Системный аккаунт agy не авторизован (выполните `agy` в терминале или добавьте аккаунт по ссылке).");
+        throw new Error("The system agy account is not signed in. Run `agy` in a terminal to sign in, or add an account via a sign-in link.");
       }
       if (existing) {
         const idx = state.accounts.findIndex((a) => a.id === existing.id);
@@ -717,18 +729,18 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     async startCodeLogin(opts): Promise<HostStatus> {
       const agyBin = findAgy();
       if (!agyBin) {
-        throw new Error("Antigravity CLI (`agy`) не найден на этом хосте.");
+        throw new Error("Antigravity CLI (`agy`) was not found on this host.");
       }
       cleanupPendingLogin();
 
       const state = await ensureInitialized(loadState());
       let acc = opts.id ? state.accounts.find((a) => a.id === opts.id) : undefined;
       if (acc && acc.useSystemHome) {
-        throw new Error("Для системного аккаунта выполните вход в терминале (`agy`) или добавьте новый изолированный аккаунт.");
+        throw new Error("Sign in to the system account in a terminal (`agy`), or add a new isolated account instead.");
       }
       if (!acc) {
         const id = opts.id?.trim() || nextAccountId(state);
-        const label = opts.label?.trim() || `Antigravity Ultra #${state.accounts.length + 1}`;
+        const label = opts.label?.trim() || `Antigravity #${state.accounts.length + 1}`;
         acc = {
           id,
           label,
@@ -764,7 +776,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
           if (settled) return;
           settled = true;
           try { child.kill("SIGTERM"); } catch {}
-          reject(new Error(`Не удалось получить ссылку входа от \`agy acp --login\` за 15с. Вывод: ${collected.slice(0, 300)}`));
+          reject(new Error(`\`agy acp --login\` did not print a sign-in link within 15s. Output: ${collected.slice(0, 300)}`));
         }, 15000);
 
         const onChunk = (chunk: Buffer) => {
@@ -789,7 +801,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
           if (!settled) {
             settled = true;
             clearTimeout(timeout);
-            reject(new Error(`agy acp --login завершился с кодом ${code}: ${collected.slice(0, 300)}`));
+            reject(new Error(`agy acp --login exited with code ${code}: ${collected.slice(0, 300)}`));
           }
         });
       });
@@ -825,15 +837,15 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     async completeCodeLogin({ sessionId, code }): Promise<HostStatus> {
       const pending = pendingLogin;
       if (!pending || (sessionId && pending.sessionId !== sessionId)) {
-        throw new Error("Нет активной сессии входа. Нажмите «Добавить аккаунт по ссылке» ещё раз.");
+        throw new Error("No sign-in is in progress (it expires after 10 minutes). Start the sign-in again.");
       }
 
       const trimmed = code.trim();
-      if (!trimmed) throw new Error("Пустой код авторизации.");
+      if (!trimmed) throw new Error("The authorization code is empty.");
 
       const exitCode = await new Promise<number | null>((resolve, reject) => {
         const dl = setTimeout(() => {
-          reject(new Error("Таймаут подтверждения кода авторизации (30с)."));
+          reject(new Error("Timed out confirming the authorization code (30s)."));
         }, 30000);
         pending.child.once("close", (c) => {
           clearTimeout(dl);
@@ -853,7 +865,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
 
       const state = loadState();
       const idx = state.accounts.findIndex((a) => a.id === accountId);
-      if (idx < 0) throw new Error(`Аккаунт ${accountId} не найден в пуле.`);
+      if (idx < 0) throw new Error(`Account ${accountId} is not in the pool.`);
 
       const probed = await probeSingleAccount(state.accounts[idx]!);
       state.accounts[idx] = probed;
@@ -861,7 +873,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
 
       if (probed.status !== "signed_in") {
         throw new Error(
-          `Авторизация не подтверждена (exit=${exitCode}): ${outLog.trim().slice(-240) || "agy usage не видит активную сессию"}`,
+          `Sign-in was not confirmed (exit=${exitCode}): ${outLog.trim().slice(-240) || "agy usage does not see an active session"}`,
         );
       }
       return buildStatus(state);
@@ -877,7 +889,7 @@ export function createAgyAccountPool(options: AgyAccountPoolOptions = {}): AgyAc
     async updateAccount({ id, enabled, label, makeNext, clearQuota }): Promise<HostStatus> {
       const state = loadState();
       const idx = state.accounts.findIndex((a) => a.id === id);
-      if (idx < 0) throw new Error(`Аккаунт ${id} не найден.`);
+      if (idx < 0) throw new Error(`Account ${id} not found.`);
       const acc = state.accounts[idx]!;
       if (typeof enabled === "boolean") acc.enabled = enabled;
       if (typeof label === "string" && label.trim()) acc.label = label.trim();

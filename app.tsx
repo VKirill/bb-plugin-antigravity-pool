@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { definePluginApp, useRpc } from "@get-bb/plugin-sdk/app";
 import type { AgyAccountView, HostEntry } from "./contract";
+import { detectLocale, t, useLocale } from "./i18n";
 import type { rpcContract } from "./server";
 
 function formatTimestamp(iso: string | null): string {
-  if (!iso) return "ещё не использовался";
+  if (!iso) return t("neverUsed");
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "ещё не использовался";
+  if (!Number.isFinite(ms)) return t("neverUsed");
   return new Date(ms).toLocaleString();
 }
 
@@ -29,6 +30,13 @@ function AccountRowCard({
   onReloginLink: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
+  useLocale();
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  useEffect(() => {
+    if (!confirmingRemove) return;
+    const timer = setTimeout(() => setConfirmingRemove(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmingRemove]);
   const isSignedIn = account.status === "signed_in";
   const hasQuotaCooldown = Boolean(
     account.quotaExhaustedUntil && Date.parse(account.quotaExhaustedUntil) > Date.now(),
@@ -47,35 +55,35 @@ function AccountRowCard({
                 : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
             }`}
           >
-            {isSignedIn ? "Авторизован" : "Не авторизован"}
+            {isSignedIn ? t("signedIn") : t("signedOut")}
           </span>
           {account.useSystemHome ? (
             <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              Системный CLI
+              {t("systemCli")}
             </span>
           ) : (
             <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              Изолированный слот
+              {t("isolatedSlot")}
             </span>
           )}
           {!account.enabled ? (
             <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              На паузе
+              {t("paused")}
             </span>
           ) : null}
           {hasQuotaCooldown ? (
             <span className="rounded bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
-              Лимит до {formatTimestamp(account.quotaExhaustedUntil)}
+              {t("limitUntil", { time: formatTimestamp(account.quotaExhaustedUntil) })}
             </span>
           ) : null}
           {account.isNextInRotation ? (
             <span className="rounded bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-600 dark:text-blue-400">
-              Следующий чат
+              {t("nextChat")}
             </span>
           ) : null}
         </div>
         <div className="text-xs text-muted-foreground">
-          Чатов: <span className="font-medium text-foreground">{account.assignedThreads}</span> ·{" "}
+          {t("chats")}: <span className="font-medium text-foreground">{account.assignedThreads}</span> ·{" "}
           {formatTimestamp(account.lastUsedAt)}
         </div>
       </div>
@@ -108,7 +116,7 @@ function AccountRowCard({
 
       {hasQuotaCooldown && account.quotaError ? (
         <div className="text-xs text-destructive">
-          Временно исключён из очереди: {account.quotaError}
+          {t("excludedTemporarily", { reason: account.quotaError })}
         </div>
       ) : null}
 
@@ -120,7 +128,7 @@ function AccountRowCard({
             disabled={busy}
             onClick={() => onClearQuota(account.id)}
           >
-            Сбросить лимит
+            {t("clearLimit")}
           </button>
         ) : null}
         {!account.isNextInRotation && account.enabled && isSignedIn ? (
@@ -130,7 +138,7 @@ function AccountRowCard({
             disabled={busy}
             onClick={() => onMakeNext(account.id)}
           >
-            Сделать следующим
+            {t("makeNext")}
           </button>
         ) : null}
         <button
@@ -139,7 +147,7 @@ function AccountRowCard({
           disabled={busy}
           onClick={() => onToggleEnabled(account.id, !account.enabled)}
         >
-          {account.enabled ? "Поставить на паузу" : "Включить в ротацию"}
+          {account.enabled ? t("pause") : t("enable")}
         </button>
         <button
           type="button"
@@ -147,7 +155,7 @@ function AccountRowCard({
           disabled={busy}
           onClick={() => onCheck(account.id)}
         >
-          Проверить квоты
+          {t("checkQuotas")}
         </button>
         {!account.useSystemHome ? (
           <button
@@ -156,16 +164,23 @@ function AccountRowCard({
             disabled={busy}
             onClick={() => onReloginLink(account.id)}
           >
-            Перевойти по ссылке
+            {t("relogin")}
           </button>
         ) : null}
         <button
           type="button"
           className="rounded border border-destructive/40 px-2 py-1 text-xs text-destructive hover:bg-destructive/10"
           disabled={busy}
-          onClick={() => onRemove(account.id)}
+          onClick={() => {
+            if (!confirmingRemove) {
+              setConfirmingRemove(true);
+              return;
+            }
+            setConfirmingRemove(false);
+            onRemove(account.id);
+          }}
         >
-          Удалить
+          {confirmingRemove ? t("confirmRemove") : t("remove")}
         </button>
       </div>
     </div>
@@ -198,6 +213,7 @@ function HostPoolCard({
   ) => void;
   onRemoveAccount: (hostId: string, id: string) => void;
 }) {
+  useLocale();
   const [newLabel, setNewLabel] = useState("");
   const [authCode, setAuthCode] = useState("");
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -209,10 +225,10 @@ function HostPoolCard({
         <div className="font-medium">{host.name}</div>
         <div className="text-muted-foreground">
           {host.error
-            ? `Ошибка связи с хостом: ${host.error}`
+            ? t("hostError", { error: host.error })
             : host.connected
-              ? "Нет ответа от хоста"
-              : "Машина не в сети"}
+              ? t("hostNoResponse")
+              : t("hostOffline")}
         </div>
       </div>
     );
@@ -235,12 +251,12 @@ function HostPoolCard({
           <div className="text-sm font-medium">
             {host.name}{" "}
             <span className="text-xs font-normal text-muted-foreground">
-              ({st.agyFound ? "agy установлен" : "agy не найден"})
+              ({st.agyFound ? t("agyInstalled") : t("agyMissing")})
             </span>
           </div>
           <div className="text-xs text-muted-foreground">
-            Активных аккаунтов в ротации: <span className="font-medium text-foreground">{activeCount}</span> из{" "}
-            {st.accounts.length} · Привязано чатов: {st.totalAssignedThreads}
+            {t("activeInRotation")}: <span className="font-medium text-foreground">{activeCount}</span> {t("of")}{" "}
+            {st.accounts.length} · {t("assignedChats")}: {st.totalAssignedThreads}
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -250,7 +266,7 @@ function HostPoolCard({
             disabled={busy || !st.agyFound}
             onClick={() => onCheckAll(host.hostId)}
           >
-            Обновить квоты
+            {t("refreshQuotas")}
           </button>
           <button
             type="button"
@@ -258,7 +274,7 @@ function HostPoolCard({
             disabled={busy || !st.agyFound}
             onClick={() => onImportCli(host.hostId, newLabel.trim() || undefined)}
           >
-            Импортировать системный agy
+            {t("importSystem")}
           </button>
         </div>
       </div>
@@ -272,7 +288,7 @@ function HostPoolCard({
       <div className="flex flex-col gap-2">
         {st.accounts.length === 0 ? (
           <div className="text-xs text-muted-foreground">
-            В пуле пока нет аккаунтов. Нажмите «Импортировать системный agy» для первого аккаунта или «Добавить аккаунт по ссылке» для второго.
+            {t("emptyPool")}
           </div>
         ) : (
           st.accounts.map((acc) => (
@@ -294,10 +310,10 @@ function HostPoolCard({
       {pending ? (
         <div className="rounded-md border border-blue-500/40 bg-blue-500/5 p-3 flex flex-col gap-2">
           <div className="text-xs font-medium">
-            Вход в Google для «{pending.label}» ({pending.accountId})
+            {t("googleSignInFor", { label: pending.label, id: pending.accountId })}
           </div>
           <div className="text-xs text-muted-foreground">
-            1. Откройте ссылку ниже и войдите во второй аккаунт Google (Antigravity Ultra). 2. Скопируйте код авторизации (или полный URL страницы после редиректа) и вставьте сюда:
+            {t("signInSteps")}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <a
@@ -306,14 +322,14 @@ function HostPoolCard({
               rel="noreferrer"
               className="rounded border px-2.5 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-muted"
             >
-              Открыть страницу входа Google
+              {t("openGoogleSignIn")}
             </a>
             <button
               type="button"
               className="rounded border px-2.5 py-1 text-xs hover:bg-muted"
               onClick={copyAuthUrl}
             >
-              {copiedUrl ? "Ссылка скопирована" : "Скопировать ссылку"}
+              {copiedUrl ? t("linkCopied") : t("copyLink")}
             </button>
           </div>
           <div className="flex flex-wrap gap-2 pt-1">
@@ -321,7 +337,7 @@ function HostPoolCard({
               type="text"
               value={authCode}
               onChange={(e) => setAuthCode(e.target.value)}
-              placeholder="Вставьте код или полный URL callback..."
+              placeholder={t("codePlaceholder")}
               className="flex-1 min-w-[220px] rounded border bg-background px-2.5 py-1 text-xs"
             />
             <button
@@ -333,7 +349,7 @@ function HostPoolCard({
                 setAuthCode("");
               }}
             >
-              Подтвердить код
+              {t("confirmCode")}
             </button>
             <button
               type="button"
@@ -341,7 +357,7 @@ function HostPoolCard({
               disabled={busy}
               onClick={() => onCancelCodeLogin(host.hostId, pending.sessionId)}
             >
-              Отмена
+              {t("cancel")}
             </button>
           </div>
         </div>
@@ -351,7 +367,7 @@ function HostPoolCard({
             type="text"
             value={newLabel}
             onChange={(e) => setNewLabel(e.target.value)}
-            placeholder="Название нового аккаунта (напр. Ultra 2 — kirill.vech1)"
+            placeholder={t("newAccountPlaceholder")}
             className="flex-1 min-w-[220px] rounded border bg-background px-2.5 py-1 text-xs"
           />
           <button
@@ -363,7 +379,7 @@ function HostPoolCard({
               setNewLabel("");
             }}
           >
-            + Добавить аккаунт по ссылке
+            {t("addViaLink")}
           </button>
         </div>
       )}
@@ -372,6 +388,7 @@ function HostPoolCard({
 }
 
 function AntigravityPoolSettings() {
+  useLocale();
   const rpc = useRpc<typeof rpcContract>();
   const [hosts, setHosts] = useState<HostEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -402,11 +419,14 @@ function AntigravityPoolSettings() {
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-md border p-3 text-xs text-muted-foreground">
-        <strong>Antigravity Pool:</strong> распределяет новые чаты BB по кругу (round-robin) между несколькими аккаунтами Google Antigravity Ultra. Каждый аккаунт хранит авторизацию в изолированном слоте, при этом общие скиллы, плагины, MCP, <code>AGENTS.md</code> и история сессий (<code>~/.gemini</code>) доступны всем аккаунтам, а при лимите квоты срабатывает автоматический failover на здоровый аккаунт.
+        <strong>Antigravity Pool</strong> {t("intro")}
       </div>
       {error ? <div className="rounded bg-destructive/10 p-2 text-xs text-destructive">{error}</div> : null}
       {hosts === null ? (
-        <div className="text-sm text-muted-foreground">Проверяю аккаунты Antigravity на подключённых машинах...</div>
+        <div className="text-sm text-muted-foreground">{t("loading")}</div>
+      ) : null}
+      {hosts !== null && !hosts.some((h) => h.connected && (h.status?.agyFound || h.error)) ? (
+        <div className="rounded-md border p-3 text-xs text-muted-foreground">{t("noHostsWithAgy")}</div>
       ) : null}
       {hosts
         ?.filter((h) => h.connected && (h.status?.agyFound || h.error))
@@ -444,7 +464,7 @@ function AntigravityPoolSettings() {
           disabled={busy}
           onClick={load}
         >
-          Обновить статус
+          {t("refreshStatus")}
         </button>
       </div>
     </div>
@@ -478,9 +498,8 @@ export default definePluginApp((app) => {
   });
   app.slots.settingsSection({
     id: "antigravity-pool-accounts",
-    title: "Antigravity Pool — аккаунты Ultra",
-    description:
-      "Пул аккаунтов Google Antigravity (agy) с round-robin ротацией, живыми квотами и автопереключением при лимите.",
+    title: t("sectionTitle", undefined, detectLocale()),
+    description: t("sectionDescription", undefined, detectLocale()),
     component: AntigravityPoolSettings,
   });
 });

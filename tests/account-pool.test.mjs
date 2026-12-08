@@ -79,6 +79,25 @@ test("parseAgyUsageOutput parses TSV quota rows and ignores 1970 epoch reset", (
     ]),
     true,
   );
+
+  // The pool serves Gemini only: Gemini at 0% exhausts the account even if Claude/GPT has quota left
+  assert.equal(
+    hasZeroPrimaryQuota([
+      { group: "Gemini Models", window: "Five Hour Limit Remaining", remainingPct: 0, resetsAt: null },
+      { group: "Gemini Models", window: "Weekly Limit Remaining", remainingPct: 40, resetsAt: null },
+      { group: "Claude and GPT models", window: "Five Hour Limit Remaining", remainingPct: 100, resetsAt: null },
+    ]),
+    true,
+  );
+
+  // Without a Gemini group, every reported group still counts
+  assert.equal(
+    hasZeroPrimaryQuota([
+      { group: "Models", window: "Five Hour Limit Remaining", remainingPct: 0, resetsAt: null },
+      { group: "Other", window: "Five Hour Limit Remaining", remainingPct: 10, resetsAt: null },
+    ]),
+    false,
+  );
 });
 
 test("isAgyQuotaError and isAccountQuotaExhausted detect quota limits accurately", () => {
