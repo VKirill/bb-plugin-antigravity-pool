@@ -35,7 +35,7 @@ export const agyPoolProvider = {
     supportsServiceTier: false,
     supportsNativeUserQuestion: false,
     fork: "none",
-    supportsManualCompaction: false,
+    supportsManualCompaction: true,
     supportsThreadArchive: false,
     supportsThreadRename: false,
     permissionModes: ["accept-edits", "full"],
