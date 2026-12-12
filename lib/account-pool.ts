@@ -53,11 +53,19 @@ export interface PoolRequestContext {
   sourceProviderThreadId?: string;
 }
 
+export interface AgyAcpPermissionCli {
+  full?: string[];
+  workspaceWrite?: string[];
+  insertAfterArgs?: number;
+}
+
 export interface AgyAcpLaunchSpec {
   displayName?: string;
   command: string;
   args: string[];
   env: Record<string, string>;
+  permissionCli?: AgyAcpPermissionCli;
+  [key: string]: unknown;
 }
 
 export interface AgyAccountPoolOptions {

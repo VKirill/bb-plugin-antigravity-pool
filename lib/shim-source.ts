@@ -339,7 +339,15 @@ function forwardClientLine(line) {
   } else if (msg.method === "session/new") {
     savedSessionParams = msg.params ?? {};
     if (msg.id !== undefined) pendingSessionNewIds.add(msg.id);
-  } else if (msg.method === "session/load") {
+  } else if (msg.method === "session/fork") {
+    // Only capture the forked session id when this shim owns no session yet
+    // (cold fork). Live handoff forks run on the parent's connection and must
+    // leave the parent's clientSessionId/childSessionId untouched.
+    if (!clientSessionId) {
+      savedSessionParams = msg.params ?? {};
+      if (msg.id !== undefined) pendingSessionNewIds.add(msg.id);
+    }
+  } else if (msg.method === "session/load" || msg.method === "session/resume") {
     savedSessionParams = msg.params ?? {};
     if (msg.params?.sessionId) {
       clientSessionId = msg.params.sessionId;

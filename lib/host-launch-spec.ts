@@ -5,6 +5,7 @@ import {
   findAgyWrapperCommand,
   type AgyAcpLaunchSpec,
 } from "./account-pool.js";
+import { withShimmedPermissionCli } from "./provider-config.js";
 import { ensureMaterializedShim } from "./shim-source.js";
 
 /**
@@ -21,23 +22,17 @@ export function localizeAgyLaunchSpec(
   const wrapper = findAgyWrapperCommand(homeDir);
   const agy = findAgyCommand(homeDir);
 
-  if (wrapper) {
-    return {
-      ...spec,
-      command: process.execPath,
-      args: [shimPath, wrapper, "--stdio"],
-    };
-  }
-  if (agy) {
-    return {
-      ...spec,
-      command: process.execPath,
-      args: [shimPath, agy, "acp", "--stdio"],
-    };
-  }
+  const args = wrapper
+    ? [shimPath, wrapper, "--stdio"]
+    : agy
+      ? [shimPath, agy, "acp", "--stdio"]
+      : [shimPath, "agy", "acp", "--stdio"];
+
+  const permissionCli = withShimmedPermissionCli(spec.permissionCli, args.length);
   return {
     ...spec,
     command: process.execPath,
-    args: [shimPath, "agy", "acp", "--stdio"],
+    args,
+    ...(permissionCli ? { permissionCli } : {}),
   };
 }

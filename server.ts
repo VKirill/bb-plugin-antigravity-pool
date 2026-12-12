@@ -6,6 +6,11 @@ import {
   type HostStatus,
 } from "./contract.js";
 import { AGY_POOL_MODELS } from "./lib/model-catalog.js";
+import {
+  ANTIGRAVITY_ACP_DIALECT,
+  ANTIGRAVITY_NATIVE_SKILL_ROOTS,
+  ANTIGRAVITY_PERMISSION_CLI,
+} from "./lib/provider-config.js";
 
 export { rpcContract } from "./contract.js";
 
@@ -17,6 +22,7 @@ export const agyPoolProvider = {
   icon: "./icons/antigravity-pool.svg",
   family: "acp",
   experimental_visibility: "installed",
+  experimental_nativeSkillRoots: ANTIGRAVITY_NATIVE_SKILL_ROOTS,
   maintenance: {
     health: true,
     usage: false,
@@ -28,13 +34,15 @@ export const agyPoolProvider = {
       command: "agy_acp_server.par",
       args: ["--stdio"],
       env: {},
+      permissionCli: ANTIGRAVITY_PERMISSION_CLI,
+      nativeSkillRoots: ANTIGRAVITY_NATIVE_SKILL_ROOTS,
     },
-    acpDialect: "generic",
+    acpDialect: ANTIGRAVITY_ACP_DIALECT,
   },
   capabilities: {
     supportsServiceTier: false,
     supportsNativeUserQuestion: false,
-    fork: "none",
+    fork: "tip",
     supportsManualCompaction: true,
     supportsThreadArchive: false,
     supportsThreadRename: false,

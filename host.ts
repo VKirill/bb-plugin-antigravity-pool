@@ -189,7 +189,8 @@ export function createAgyPoolProviderBridge(deps: {
         nextSpec === spec ||
         (nextSpec.command === spec.command &&
           JSON.stringify(nextSpec.args) === JSON.stringify(spec.args) &&
-          JSON.stringify(nextSpec.env) === JSON.stringify(spec.env))
+          JSON.stringify(nextSpec.env) === JSON.stringify(spec.env) &&
+          JSON.stringify(nextSpec.permissionCli) === JSON.stringify(spec.permissionCli))
       ) {
         return providerOptions;
       }
