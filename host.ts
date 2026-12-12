@@ -14,6 +14,10 @@ import {
 } from "./lib/account-pool.js";
 import { localizeAgyLaunchSpec } from "./lib/host-launch-spec.js";
 import { AGY_POOL_MODELS, resolveAgyVariantModelId } from "./lib/model-catalog.js";
+import {
+  stripAgentOnlyForStandaloneCompact,
+  type PromptInputItem,
+} from "./lib/compact-input.js";
 
 const VK_REQUIRED_SESSION_POLICY_CAPABILITY = "experimental_vkRequiredSessionPolicy";
 
@@ -143,7 +147,7 @@ export function createAgyPoolProviderBridge(deps: {
     request: JsonRpcRequestMessage,
     line: string,
   ): { request: JsonRpcRequestMessage; line: string } {
-    if ((!localize && !pool) || !request.params) {
+    if (!request.params) {
       return { request, line };
     }
     const params = request.params;
@@ -193,8 +197,9 @@ export function createAgyPoolProviderBridge(deps: {
       return { ...providerOptions, acpLaunchSpec: nextSpec };
     };
 
-    const providerOptions = rewrite(params.providerOptions);
-    const optionsProviderOptions = rewrite(params.options?.providerOptions);
+    const providerOptions = localize || pool ? rewrite(params.providerOptions) : params.providerOptions;
+    const optionsProviderOptions =
+      localize || pool ? rewrite(params.options?.providerOptions) : params.options?.providerOptions;
 
     let resolvedModel: string | undefined;
     if (
@@ -214,12 +219,22 @@ export function createAgyPoolProviderBridge(deps: {
       }
     }
 
+    let strippedCompactInput: PromptInputItem[] | undefined;
+    if (request.method === "turn/start") {
+      const stripped = stripAgentOnlyForStandaloneCompact(params["input"]);
+      if (stripped) {
+        strippedCompactInput = stripped;
+        changed = true;
+      }
+    }
+
     if (!changed) return { request, line };
 
     const next: JsonRpcRequestMessage = {
       ...request,
       params: {
         ...params,
+        ...(strippedCompactInput ? { input: strippedCompactInput } : {}),
         ...(params.providerOptions ? { providerOptions } : {}),
         ...(params.options
           ? {
