@@ -133,6 +133,7 @@ test("provider bridge routes /compact + agent-only hindsight block to native ACP
       `#!/usr/bin/env node
 import readline from "node:readline";
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("close", () => process.exit(0));
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
@@ -202,7 +203,7 @@ import { experimental_acpProviderBridge } from ${JSON.stringify(sdkAcpUrl)};
 const bridge = createAgyPoolProviderBridge({ inner: experimental_acpProviderBridge });
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => bridge.handleLine(line));
-rl.on("close", () => bridge.onClose?.());
+rl.on("close", () => { bridge.onClose?.(); setTimeout(() => process.exit(0), 50); });
 `
       : `
 import readline from "node:readline";
@@ -221,7 +222,7 @@ rl.on("line", (line) => {
   }
   experimental_acpProviderBridge.handleLine(line);
 });
-rl.on("close", () => experimental_acpProviderBridge.onClose?.());
+rl.on("close", () => { experimental_acpProviderBridge.onClose?.(); setTimeout(() => process.exit(0), 50); });
 `;
 
     const runnerPath = path.join(tmp, "bridge-runner.mjs");
@@ -300,7 +301,7 @@ rl.on("close", () => experimental_acpProviderBridge.onClose?.());
         method: "thread/start",
         params: {
           threadId: "thr_compact_test",
-          cwd: tmp,
+          cwd: repoRoot,
           instructions: "System instructions that must NOT prepend /compact",
           instructionMode: "append",
           options: {
@@ -378,9 +379,19 @@ rl.on("close", () => experimental_acpProviderBridge.onClose?.());
       await waitFor((msgs) => msgs.some((m) => m.id === 4), "thread/stop");
     } finally {
       child.stdin.end();
-      child.kill("SIGTERM");
+      if (child.exitCode === null) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            try { child.kill("SIGTERM"); } catch {}
+          }, 250);
+          child.once("exit", () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
     }
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

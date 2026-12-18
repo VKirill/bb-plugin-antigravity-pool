@@ -61,6 +61,13 @@ test("Antigravity provider config declares full parity (dialect, fork, permissio
       agyPoolProvider.experimental_bridgeOptions.acpLaunchSpec.nativeSkillRoots,
       expectedRoots,
     );
+    assert.deepEqual(
+      agyPoolProvider.models.fallback.map((m) => m.id),
+      ["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"],
+    );
+    const heliumFallback = agyPoolProvider.models.fallback.find((m) => m.id === "gemini-helium");
+    assert.equal(heliumFallback?.displayName, "Gemini Helium");
+    assert.equal(heliumFallback?.defaultReasoningEffort, "high");
   } else {
     const serverSrc = readFileSync(path.join(repoRoot, "server.ts"), "utf8");
     assert.match(serverSrc, /acpDialect:\s*ANTIGRAVITY_ACP_DIALECT/);
@@ -99,6 +106,7 @@ let sessionNewMeta = null;
 let pendingElicitPromptId = null;
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("close", () => process.exit(0));
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
@@ -206,14 +214,14 @@ import { experimental_acpProviderBridge } from ${JSON.stringify(sdkAcpUrl)};
 const bridge = createAgyPoolProviderBridge({ inner: experimental_acpProviderBridge });
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => bridge.handleLine(line));
-rl.on("close", () => bridge.onClose?.());
+rl.on("close", () => { bridge.onClose?.(); setTimeout(() => process.exit(0), 50); });
 `
       : `
 import readline from "node:readline";
 import { experimental_acpProviderBridge } from ${JSON.stringify(sdkAcpUrl)};
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => experimental_acpProviderBridge.handleLine(line));
-rl.on("close", () => experimental_acpProviderBridge.onClose?.());
+rl.on("close", () => { experimental_acpProviderBridge.onClose?.(); setTimeout(() => process.exit(0), 50); });
 `;
     const runnerPath = path.join(tmp, "bridge-runner.mjs");
     writeFileSync(runnerPath, runnerScript, "utf8");
@@ -284,7 +292,7 @@ rl.on("close", () => experimental_acpProviderBridge.onClose?.());
       });
       await waitFor((msgs) => msgs.some((m) => m.id === 1), "initialize");
 
-      const args = [shimPath, fakeAcp, "--stdio"];
+      const args = [shimPath, process.execPath, fakeAcp, "--stdio"];
       const providerOptions = {
         acpDialect: "antigravity",
         acpLaunchSpec: {
@@ -304,7 +312,7 @@ rl.on("close", () => experimental_acpProviderBridge.onClose?.());
         method: "thread/start",
         params: {
           threadId: "thr_parity_1",
-          cwd: tmp,
+          cwd: repoRoot,
           instructionMode: "append",
           options: {
             model: "gemini-4-neon",
@@ -405,10 +413,21 @@ rl.on("close", () => experimental_acpProviderBridge.onClose?.());
         content: { order: "phased" },
       });
     } finally {
-      child.kill("SIGTERM");
+      child.stdin.end();
+      if (child.exitCode === null) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            try { child.kill("SIGTERM"); } catch {}
+          }, 250);
+          child.once("exit", () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
     }
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -421,6 +440,7 @@ test("acp-stdio-shim handles cold and live session/fork without corrupting paren
       `#!/usr/bin/env node
 import readline from "node:readline";
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("close", () => process.exit(0));
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
@@ -450,7 +470,7 @@ rl.on("line", (line) => {
     const shimPath = ensureMaterializedShim(path.join(tmp, "pool"));
 
     const runSession = async (requests) => {
-      const proc = spawn(process.execPath, [shimPath, fakeAcp, "--stdio"], {
+      const proc = spawn(process.execPath, [shimPath, process.execPath, fakeAcp, "--stdio"], {
         stdio: ["pipe", "pipe", "pipe"],
       });
       const out = [];
@@ -483,7 +503,18 @@ rl.on("line", (line) => {
         }
         return out;
       } finally {
-        proc.kill("SIGTERM");
+        proc.stdin.end();
+        if (proc.exitCode === null) {
+          await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              try { proc.kill("SIGTERM"); } catch {}
+            }, 250);
+            proc.once("exit", () => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+        }
       }
     };
 
@@ -506,6 +537,74 @@ rl.on("line", (line) => {
     assert.equal(coldOut[1].result.sessionId, "sess_forked_from_sess_old");
     assert.equal(coldOut[2].result.echoedSessionId, "sess_forked_from_sess_old");
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+});
+
+test("host provider bridge lists Gemini Helium and rewrites base Helium model ids to concrete ACP effort variants", async () => {
+  const { AGY_POOL_MODELS, resolveAgyVariantModelId } = await import("../lib/model-catalog.ts");
+  assert.deepEqual(
+    AGY_POOL_MODELS.map((m) => m.id),
+    ["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"],
+  );
+  assert.equal(resolveAgyVariantModelId("gemini-helium"), "gemini-helium-high");
+  assert.equal(resolveAgyVariantModelId("gemini-helium", "xhigh"), "gemini-helium-xhigh");
+
+  const distHostPath = path.join(repoRoot, "dist", "host.js");
+  if (!existsSync(distHostPath)) return;
+
+  const { createAgyPoolProviderBridge } = await import(pathToFileURL(distHostPath).href);
+  const forwarded = [];
+  const inner = {
+    handleLine(line) {
+      forwarded.push(JSON.parse(line));
+    },
+  };
+  const bridge = createAgyPoolProviderBridge({ inner });
+
+  const captured = [];
+  const origWrite = process.stdout.write;
+  process.stdout.write = ((chunk) => {
+    if (typeof chunk === "string") captured.push(chunk);
+    return true;
+  });
+  try {
+    bridge.handleLine(JSON.stringify({ jsonrpc: "2.0", id: "ml-1", method: "model/list", params: {} }));
+  } finally {
+    process.stdout.write = origWrite;
+  }
+
+  assert.equal(captured.length, 1);
+  const listRes = JSON.parse(captured[0]);
+  assert.deepEqual(
+    listRes.result.models.map((m) => m.id),
+    ["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"],
+  );
+
+  bridge.handleLine(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: "ts-1",
+      method: "thread/start",
+      params: {
+        threadId: "thr_helium_1",
+        options: { model: "gemini-helium" },
+      },
+    }),
+  );
+  bridge.handleLine(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: "turn-1",
+      method: "turn/start",
+      params: {
+        threadId: "thr_helium_1",
+        options: { model: "gemini-helium", reasoningLevel: "xhigh" },
+      },
+    }),
+  );
+
+  assert.equal(forwarded.length, 2);
+  assert.equal(forwarded[0].params.options.model, "gemini-helium-high");
+  assert.equal(forwarded[1].params.options.model, "gemini-helium-xhigh");
 });

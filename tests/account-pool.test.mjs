@@ -40,7 +40,15 @@ function makeTempDir(prefix) {
 test("AGY_POOL_MODELS exposes only curated Gemini models with native reasoning levels", () => {
   assert.deepEqual(
     AGY_POOL_MODELS.map((m) => m.id),
-    ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen"],
+    ["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"],
+  );
+  const helium = AGY_POOL_MODELS.find((m) => m.id === "gemini-helium");
+  assert.ok(helium);
+  assert.equal(helium.displayName, "Gemini Helium");
+  assert.equal(helium.defaultReasoningEffort, "high");
+  assert.deepEqual(
+    helium.supportedReasoningEfforts.map((e) => e.reasoningEffort),
+    ["low", "medium", "high", "xhigh"],
   );
   assert.equal(
     AGY_POOL_MODELS.some((m) => /claude/i.test(m.id) || /claude/i.test(m.displayName)),
@@ -49,6 +57,15 @@ test("AGY_POOL_MODELS exposes only curated Gemini models with native reasoning l
   assert.equal(resolveAgyVariantModelId("gemini-4-neon", "xhigh"), "gemini-4-neon-xhigh");
   assert.equal(resolveAgyVariantModelId("gemini-4-neon"), "gemini-4-neon-high");
   assert.equal(resolveAgyVariantModelId("gemini-4-carbon", "xhigh"), "gemini-4-carbon-high");
+  assert.equal(resolveAgyVariantModelId("gemini-helium"), "gemini-helium-high");
+  assert.equal(resolveAgyVariantModelId("gemini-helium", "xhigh"), "gemini-helium-xhigh");
+  assert.equal(resolveAgyVariantModelId("gemini-helium", "medium"), "gemini-helium-medium");
+  assert.equal(resolveAgyVariantModelId("gemini-helium", "low"), "gemini-helium-low");
+  assert.equal(resolveAgyVariantModelId("gemini-helium", "max"), "gemini-helium-xhigh");
+  assert.equal(resolveAgyVariantModelId("gemini-helium", "none"), "gemini-helium-low");
+  assert.equal(resolveAgyVariantModelId("gemini-helium-low", "high"), "gemini-helium-high");
+  assert.equal(resolveAgyVariantModelId("gemini-4-helium"), "gemini-helium-high");
+  assert.equal(resolveAgyVariantModelId("gemini-4-helium-xhigh"), "gemini-helium-xhigh");
   assert.equal(resolveAgyVariantModelId("gemini-4-hydrogen", "low"), "gemini-4-hydrogen-low");
   assert.equal(resolveAgyVariantModelId("gemini-4-neon-low", "high"), "gemini-4-neon-high");
 });

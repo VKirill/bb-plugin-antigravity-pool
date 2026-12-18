@@ -62,6 +62,16 @@ export const AGY_POOL_MODELS: readonly AgyCatalogModel[] = [
     isDefault: false,
   },
   {
+    id: "gemini-helium",
+    model: "gemini-helium",
+    displayName: "Gemini Helium",
+    description: "Google Antigravity — fast, high-efficiency Gemini Helium model.",
+    reasoningDiscovery: "known",
+    supportedReasoningEfforts: [EFFORT_LOW, EFFORT_MEDIUM, EFFORT_HIGH, EFFORT_XHIGH],
+    defaultReasoningEffort: "high",
+    isDefault: false,
+  },
+  {
     id: "gemini-4-hydrogen",
     model: "gemini-4-hydrogen",
     displayName: "Gemini 4 Hydrogen",
@@ -74,12 +84,16 @@ export const AGY_POOL_MODELS: readonly AgyCatalogModel[] = [
 ];
 
 const MODEL_BY_ID = new Map(AGY_POOL_MODELS.map((m) => [m.id, m]));
-const EFFORT_SUFFIX_RE = /^(gemini-4-(?:neon|carbon|hydrogen))-(low|medium|high|xhigh)$/;
+const MODEL_ALIASES: Readonly<Record<string, string>> = {
+  "gemini-4-helium": "gemini-helium",
+};
+const EFFORT_SUFFIX_RE =
+  /^(gemini-(?:4-(?:neon|carbon|helium|hydrogen)|helium))-(low|medium|high|xhigh)$/;
 
 /**
- * Resolves a base model id (`gemini-4-neon`) + BB native `reasoningLevel` (`low`/`medium`/`high`/`xhigh`)
+ * Resolves a base model id (`gemini-4-neon`, `gemini-helium`) + BB native `reasoningLevel` (`low`/`medium`/`high`/`xhigh`)
  * into the concrete per-effort ACP variant id expected by `agy_acp_server.par` / `agy acp`
- * (e.g. `gemini-4-neon-high`).
+ * (e.g. `gemini-4-neon-high`, `gemini-helium-high`).
  */
 export function resolveAgyVariantModelId(
   model: string | undefined,
@@ -89,7 +103,8 @@ export function resolveAgyVariantModelId(
 
   const trimmed = model.trim();
   const suffixMatch = trimmed.match(EFFORT_SUFFIX_RE);
-  const baseId = suffixMatch ? suffixMatch[1]! : trimmed;
+  const rawBaseId = suffixMatch ? suffixMatch[1]! : trimmed;
+  const baseId = MODEL_ALIASES[rawBaseId] ?? rawBaseId;
   const embeddedEffort = suffixMatch ? suffixMatch[2]! : undefined;
 
   const entry = MODEL_BY_ID.get(baseId);

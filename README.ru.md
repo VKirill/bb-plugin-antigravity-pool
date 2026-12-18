@@ -254,6 +254,7 @@ Host: Mac mini (host_abc123) — connected
 |---|---|---|
 | Gemini 4 Neon (модель по умолчанию) | Low, Medium, High, Extra High | High |
 | Gemini 4 Carbon | Low, Medium, High | Medium |
+| Gemini Helium | Low, Medium, High, Extra High | High |
 | Gemini 4 Hydrogen | Low, Medium, High, Extra High | Medium |
 
 Если модель не поддерживает выбранный уровень, плагин берёт ближайший: `max` становится Extra High или High, а `none` и `minimal` — Low.

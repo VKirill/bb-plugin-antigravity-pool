@@ -14,7 +14,7 @@ Each extra account gets its own folder with a separate credential store. Everyth
 
 ## Models
 
-A curated Gemini list: Gemini 4 Neon, Gemini 4 Carbon and Gemini 4 Hydrogen. You choose the reasoning level with BB's own control, from Low to Extra High.
+A curated Gemini list: Gemini 4 Neon, Gemini 4 Carbon, Gemini Helium and Gemini 4 Hydrogen. You choose the reasoning level with BB's own control, from Low to Extra High.
 
 ## Command line
 

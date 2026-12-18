@@ -254,6 +254,7 @@ The provider offers a curated Gemini-only list. Pick the reasoning level with BB
 |---|---|---|
 | Gemini 4 Neon (default model) | Low, Medium, High, Extra High | High |
 | Gemini 4 Carbon | Low, Medium, High | Medium |
+| Gemini Helium | Low, Medium, High, Extra High | High |
 | Gemini 4 Hydrogen | Low, Medium, High, Extra High | Medium |
 
 A level the model does not support is mapped to the nearest one (`max` → Extra High or High, `none`/`minimal` → Low).
